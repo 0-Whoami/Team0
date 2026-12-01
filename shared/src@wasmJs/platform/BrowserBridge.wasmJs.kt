@@ -1,0 +1,337 @@
+package com.team0.queuecare.platform
+
+import kotlin.js.ExperimentalWasmJsInterop
+import kotlin.js.JsAny
+
+@OptIn(ExperimentalWasmJsInterop::class)
+actual object BrowserBridge {
+
+    actual fun currentEpochMillis(): Long = jsDateNow().toLong()
+
+    actual fun formatClockTime(epochMs: Long): String = jsFormatClock(epochMs.toDouble())
+
+    actual fun getLocalStorage(key: String): String? = jsGetStorage(key)
+
+    actual fun setLocalStorage(key: String, value: String) {
+        jsSetStorage(key, value)
+    }
+
+    actual fun removeLocalStorage(key: String) {
+        jsRemoveStorage(key)
+    }
+
+    actual fun postBroadcast(channelName: String, message: String) {
+        jsPostBroadcast(channelName, message)
+    }
+
+    actual fun subscribeBroadcast(channelName: String, onMessage: (String) -> Unit): () -> Unit {
+        val handle = jsSubscribeBroadcast(channelName, onMessage)
+        return {
+            if (handle != null) {
+                jsCloseBroadcast(handle)
+            }
+        }
+    }
+
+    actual fun isSpeechSupported(): Boolean = jsIsSpeechSupported()
+
+    actual fun speakText(text: String) {
+        jsSpeakText(text)
+    }
+
+    actual fun stopSpeech() {
+        jsStopSpeech()
+    }
+
+    actual fun currentHash(): String = jsCurrentHash()
+
+    actual fun setHash(hash: String) {
+        jsSetHash(hash)
+    }
+
+    actual fun subscribeHashChange(onHash: (String) -> Unit): () -> Unit {
+        val handle = jsSubscribeHashChange(onHash)
+        return {
+            if (handle != null) {
+                jsUnsubscribeHashChange(handle)
+            }
+        }
+    }
+
+    actual fun openHashInNewTab(hash: String) {
+        jsOpenHashInNewTab(hash)
+    }
+
+    actual fun isFullscreenSupported(): Boolean = jsIsFullscreenSupported()
+
+    actual fun isFullscreen(): Boolean = jsIsFullscreen()
+
+    actual fun toggleFullscreen() {
+        jsToggleFullscreen()
+    }
+}
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsDateNow(): Double = js("Date.now()")
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsFormatClock(epochMs: Double): String = js(
+    """
+    (() => {
+        try {
+            const d = new Date(epochMs);
+            return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
+        } catch (e) {
+            return '--:--:--';
+        }
+    })()
+    """
+)
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsGetStorage(key: String): String? = js(
+    """
+    (() => {
+        try {
+            if (typeof window !== 'undefined' && window.localStorage) {
+                return window.localStorage.getItem(key);
+            }
+        } catch (e) {}
+        return null;
+    })()
+    """
+)
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsSetStorage(key: String, value: String): Unit = js(
+    """
+    (() => {
+        try {
+            if (typeof window !== 'undefined' && window.localStorage) {
+                window.localStorage.setItem(key, value);
+            }
+        } catch (e) {}
+    })()
+    """
+)
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsRemoveStorage(key: String): Unit = js(
+    """
+    (() => {
+        try {
+            if (typeof window !== 'undefined' && window.localStorage) {
+                window.localStorage.removeItem(key);
+            }
+        } catch (e) {}
+    })()
+    """
+)
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsPostBroadcast(channelName: String, message: String): Unit = js(
+    """
+    (() => {
+        try {
+            if (typeof BroadcastChannel !== 'undefined') {
+                const ch = new BroadcastChannel(channelName);
+                ch.postMessage(message);
+                ch.close();
+            }
+        } catch (e) {}
+    })()
+    """
+)
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsSubscribeBroadcast(channelName: String, onMessage: (String) -> Unit): JsAny? = js(
+    """
+    (() => {
+        try {
+            if (typeof BroadcastChannel === 'undefined') return null;
+            const ch = new BroadcastChannel(channelName);
+            ch.onmessage = (event) => {
+                if (typeof event.data === 'string') {
+                    onMessage(event.data);
+                }
+            };
+            return ch;
+        } catch (e) {
+            return null;
+        }
+    })()
+    """
+)
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsCloseBroadcast(handle: JsAny): Unit = js(
+    """
+    (() => {
+        try {
+            if (handle && typeof handle.close === 'function') {
+                handle.close();
+            }
+        } catch (e) {}
+    })()
+    """
+)
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsIsSpeechSupported(): Boolean = js(
+    """
+    (() => {
+        try {
+            return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined';
+        } catch (e) {
+            return false;
+        }
+    })()
+    """
+)
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsSpeakText(text: String): Unit = js(
+    """
+    (() => {
+        try {
+            if (typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
+                window.speechSynthesis.cancel();
+                const utter = new SpeechSynthesisUtterance(text);
+                utter.rate = 0.95;
+                utter.pitch = 1.0;
+                utter.lang = 'en-IN';
+                window.speechSynthesis.speak(utter);
+            }
+        } catch (e) {}
+    })()
+    """
+)
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsStopSpeech(): Unit = js(
+    """
+    (() => {
+        try {
+            if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+        } catch (e) {}
+    })()
+    """
+)
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsCurrentHash(): String = js(
+    """
+    (() => {
+        try {
+            if (typeof window !== 'undefined' && window.location) {
+                return window.location.hash || '';
+            }
+        } catch (e) {}
+        return '';
+    })()
+    """
+)
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsSetHash(hash: String): Unit = js(
+    """
+    (() => {
+        try {
+            if (typeof window !== 'undefined' && window.location) {
+                if (window.location.hash !== hash) {
+                    window.location.hash = hash;
+                }
+            }
+        } catch (e) {}
+    })()
+    """
+)
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsSubscribeHashChange(onHash: (String) -> Unit): JsAny? = js(
+    """
+    (() => {
+        try {
+            if (typeof window === 'undefined') return null;
+            const listener = () => {
+                onHash(window.location.hash || '');
+            };
+            window.addEventListener('hashchange', listener);
+            return listener;
+        } catch (e) {
+            return null;
+        }
+    })()
+    """
+)
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsUnsubscribeHashChange(handle: JsAny): Unit = js(
+    """
+    (() => {
+        try {
+            if (typeof window !== 'undefined' && handle) {
+                window.removeEventListener('hashchange', handle);
+            }
+        } catch (e) {}
+    })()
+    """
+)
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsOpenHashInNewTab(hash: String): Unit = js(
+    """
+    (() => {
+        try {
+            if (typeof window !== 'undefined') {
+                const base = window.location.href.split('#')[0];
+                window.open(base + hash, '_blank');
+            }
+        } catch (e) {}
+    })()
+    """
+)
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsIsFullscreenSupported(): Boolean = js(
+    """
+    (() => {
+        try {
+            return typeof document !== 'undefined' && Boolean(document.documentElement && document.documentElement.requestFullscreen);
+        } catch (e) {
+            return false;
+        }
+    })()
+    """
+)
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsIsFullscreen(): Boolean = js(
+    """
+    (() => {
+        try {
+            return typeof document !== 'undefined' && Boolean(document.fullscreenElement);
+        } catch (e) {
+            return false;
+        }
+    })()
+    """
+)
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsToggleFullscreen(): Unit = js(
+    """
+    (() => {
+        try {
+            if (typeof document === 'undefined') return;
+            if (document.fullscreenElement) {
+                document.exitFullscreen();
+            } else if (document.documentElement && document.documentElement.requestFullscreen) {
+                document.documentElement.requestFullscreen();
+            }
+        } catch (e) {}
+    })()
+    """
+)
