@@ -45,6 +45,26 @@ class PatientQueueHelpersTest {
     }
 
     @Test
+    fun `resolveStackedTokens orders CALLED then WAITING then SKIPPED then DONE and drops missing`() {
+        val tokens = listOf(
+            Token("t-done", "MED-001", "dept-med", "", Priority.NORMAL, TokenStatus.DONE, 100L),
+            Token("t-wait", "MED-003", "dept-med", "", Priority.NORMAL, TokenStatus.WAITING, 200L),
+            Token("t-skip", "MED-002", "dept-med", "", Priority.NORMAL, TokenStatus.SKIPPED, 150L),
+            Token("t-call", "PED-001", "dept-ped", "", Priority.EMERGENCY, TokenStatus.CALLED, 300L),
+        )
+
+        val stacked = PatientHelpers.resolveStackedTokens(
+            tokens = tokens,
+            myTokenIds = listOf("t-done", "missing-id", "t-wait", "t-skip", "t-call"),
+        )
+
+        assertEquals(
+            listOf("t-call", "t-wait", "t-skip", "t-done"),
+            stacked.map { it.id },
+        )
+    }
+
+    @Test
     fun `formatEtaText and formatPositionText reflect all token lifecycle states`() {
         assertEquals("Up next (< 1 min)", PatientHelpers.formatEtaText(0, TokenStatus.WAITING, 1))
         assertEquals("~1 min", PatientHelpers.formatEtaText(1, TokenStatus.WAITING, 2))

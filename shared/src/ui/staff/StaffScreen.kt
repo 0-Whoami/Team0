@@ -35,12 +35,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.team0.queuecare.domain.BoardThemeMode
 import com.team0.queuecare.domain.EtaCalculator
 import com.team0.queuecare.domain.QueueAction
 import com.team0.queuecare.domain.QueueEngine
 import com.team0.queuecare.domain.QueueSnapshot
 import com.team0.queuecare.domain.Token
 import com.team0.queuecare.domain.TokenStatus
+import com.team0.queuecare.i18n.LocalAppStrings
 import com.team0.queuecare.theme.QueueCareTheme
 import com.team0.queuecare.ui.components.ConfirmActionDialog
 import kotlinx.coroutines.delay
@@ -56,9 +58,12 @@ private enum class NarrowQueueTab {
 fun StaffScreen(
     snapshot: QueueSnapshot,
     nowEpochMs: Long,
+    themeMode: BoardThemeMode,
+    onSelectTheme: (BoardThemeMode) -> Unit,
     onDispatch: (QueueAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalAppStrings.current
     val departments = snapshot.departments
     var selectedDeptId by remember {
         mutableStateOf(
@@ -194,7 +199,7 @@ fun StaffScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "No OPD departments configured. Add a department in Dept Setup.",
+                    text = strings.noActiveDepartmentsPatient,
                     style = MaterialTheme.typography.titleMedium,
                     color = QueueCareTheme.semanticColors.subtleText,
                 )
@@ -203,11 +208,11 @@ fun StaffScreen(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(16.dp),
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
             ) {
                 val isWideDesktop = maxWidth >= 920.dp
                 val isDualQueuePanels = maxWidth >= 1120.dp
-                val useBoundedColumnHeights = maxHeight >= 640.dp
+                val useBoundedColumnHeights = isWideDesktop && maxHeight >= 640.dp
 
                 val workspaceContent: @Composable (Modifier) -> Unit = { workspaceModifier ->
                     val scrollMod = if (useBoundedColumnHeights) {
@@ -223,6 +228,8 @@ fun StaffScreen(
                         WorkspaceHeader(
                             department = selectedDept,
                             nowEpochMs = nowEpochMs,
+                            themeMode = themeMode,
+                            onSelectTheme = onSelectTheme,
                             canClearQueue = waitingTokens.isNotEmpty() || skippedTokens.isNotEmpty(),
                             onOpenQuickIssue = { showQuickIssueDialog = true },
                             onRequestClearQueue = { showClearQueueConfirm = true },
@@ -250,7 +257,7 @@ fun StaffScreen(
                                         color = QueueCareTheme.semanticColors.called.content,
                                     )
                                     TextButton(onClick = { feedbackBanner = null }) {
-                                        Text("Dismiss")
+                                        Text(strings.dismiss)
                                     }
                                 }
                             }
@@ -367,7 +374,7 @@ fun StaffScreen(
                                 selectedDeptId = deptId
                                 searchQuery = ""
                             },
-                            modifier = Modifier.width(290.dp),
+                            modifier = Modifier.width(280.dp),
                         )
                         workspaceContent(Modifier.weight(1f).fillMaxHeight())
                     }
@@ -391,12 +398,11 @@ fun StaffScreen(
             }
         }
 
-        // Confirmation dialog for Skip Token
         pendingSkipToken?.let { tokenToSkip ->
             ConfirmActionDialog(
-                title = "Skip Token ${tokenToSkip.code}?",
-                message = "Patient \"${tokenToSkip.patientLabel.ifBlank { "Walk-in Patient" }}\" will be moved to the Skipped list. They can be re-queued or recalled later.",
-                confirmLabel = "Skip Token",
+                title = strings.staffSkipDialogTitle(tokenToSkip.code),
+                message = strings.staffSkipDialogMsg(tokenToSkip.patientLabel.ifBlank { strings.walkInPatient }),
+                confirmLabel = strings.staffSkipBtn,
                 isDestructive = true,
                 onConfirm = {
                     onDispatch(QueueAction.SkipToken(tokenToSkip.id))
@@ -406,12 +412,15 @@ fun StaffScreen(
             )
         }
 
-        // Confirmation dialog for Clear Department Queue
         if (showClearQueueConfirm && selectedDept != null) {
             ConfirmActionDialog(
-                title = "Clear ${selectedDept.name} Queue?",
-                message = "This will remove ${waitingTokens.size} waiting and ${skippedTokens.size} skipped token(s) from ${selectedDept.name}. This action cannot be undone.",
-                confirmLabel = "Clear Queue",
+                title = strings.staffClearDialogTitle(strings.departmentName(selectedDept)),
+                message = strings.staffClearDialogMsg(
+                    waitingTokens.size,
+                    skippedTokens.size,
+                    strings.departmentName(selectedDept),
+                ),
+                confirmLabel = strings.staffClearQueueBtn,
                 isDestructive = true,
                 onConfirm = {
                     onDispatch(QueueAction.ClearDepartmentQueue(selectedDept.id))
@@ -421,7 +430,6 @@ fun StaffScreen(
             )
         }
 
-        // Quick-Issue Walk-in / Emergency Modal
         if (showQuickIssueDialog && selectedDept != null) {
             QuickIssueTokenDialog(
                 departments = departments,
@@ -443,7 +451,11 @@ fun StaffScreen(
                     showQuickIssueDialog = false
                     isDialogFieldFocused = false
                     if (expectedCode != null) {
-                        feedbackBanner = "Issued $expectedCode (${priority.label}) for ${targetDept.name}."
+                        feedbackBanner = strings.staffIssuedFeedback(
+                            expectedCode,
+                            strings.priorityLabel(priority),
+                            strings.departmentName(targetDept),
+                        )
                     }
                 },
                 onDismiss = {
@@ -453,7 +465,6 @@ fun StaffScreen(
             )
         }
 
-        // Keyboard Shortcuts Legend Modal
         if (showShortcutsDialog) {
             ShortcutsLegendDialog(
                 onDismiss = { showShortcutsDialog = false },
@@ -471,14 +482,15 @@ private fun NarrowQueueTabStrip(
     onSelectTab: (NarrowQueueTab) -> Unit,
 ) {
     val semantic = QueueCareTheme.semanticColors
+    val strings = LocalAppStrings.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         val items = listOf(
-            NarrowQueueTab.WAITING to "Waiting ($waitingCount)",
-            NarrowQueueTab.SKIPPED to "Skipped ($skippedCount)",
-            NarrowQueueTab.DONE to "Done ($doneCount)",
+            NarrowQueueTab.WAITING to strings.staffWaitingTab(waitingCount),
+            NarrowQueueTab.SKIPPED to strings.staffSkippedTab(skippedCount),
+            NarrowQueueTab.DONE to strings.staffCompletedTab(doneCount),
         )
         items.forEach { (tab, label) ->
             val selected = selectedTab == tab

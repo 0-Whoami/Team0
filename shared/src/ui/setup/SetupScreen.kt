@@ -27,10 +27,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.team0.queuecare.domain.AppLanguage
+import com.team0.queuecare.domain.AppPreferences
+import com.team0.queuecare.domain.BoardThemeMode
 import com.team0.queuecare.domain.Department
 import com.team0.queuecare.domain.EtaCalculator
 import com.team0.queuecare.domain.QueueAction
 import com.team0.queuecare.domain.QueueSnapshot
+import com.team0.queuecare.i18n.LocalAppStrings
 import com.team0.queuecare.theme.QueueCareTheme
 import com.team0.queuecare.ui.components.ConfirmActionDialog
 import kotlinx.coroutines.delay
@@ -44,9 +48,14 @@ private sealed interface PendingSetupConfirm {
 @Composable
 fun SetupScreen(
     snapshot: QueueSnapshot,
+    preferences: AppPreferences,
+    onSelectBoardTheme: (BoardThemeMode) -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    onToggleTts: (Boolean) -> Unit,
     onDispatch: (QueueAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val strings = LocalAppStrings.current
     var pendingConfirm by remember { mutableStateOf<PendingSetupConfirm?>(null) }
     var feedbackBanner by remember { mutableStateOf<String?>(null) }
     var feedbackTick by remember { mutableStateOf(0) }
@@ -107,7 +116,7 @@ fun SetupScreen(
                                         modifier = Modifier.weight(1f),
                                     )
                                     TextButton(onClick = { feedbackBanner = null }) {
-                                        Text("Dismiss", color = semantic.called.content)
+                                        Text(strings.dismiss, color = semantic.called.content)
                                     }
                                 }
                             }
@@ -146,22 +155,27 @@ fun SetupScreen(
                                     modifier = Modifier.weight(0.95f),
                                     verticalArrangement = Arrangement.spacedBy(16.dp),
                                 ) {
+                                    DisplayAndVoiceConfigCard(
+                                        preferences = preferences,
+                                        onSelectBoardTheme = { mode ->
+                                            onSelectBoardTheme(mode)
+                                            showFeedback("${strings.setupThemeLabel}: ${strings.themeLabel(mode)}")
+                                        },
+                                        onSelectLanguage = { lang ->
+                                            onSelectLanguage(lang)
+                                        },
+                                        onToggleTts = onToggleTts,
+                                    )
+
                                     SimulationControlCard(
                                         snapshot = snapshot,
                                         onToggleSimulation = { enabled, speed ->
                                             onDispatch(QueueAction.SetSimulation(enabled, speed))
-                                            showFeedback(
-                                                if (enabled) {
-                                                    "Live simulation ON (${speed}x speed)"
-                                                } else {
-                                                    "Live simulation paused"
-                                                },
-                                            )
                                         },
                                         onSeedCrowd = {
                                             val activeCount = snapshot.departments.count { it.isActive }
                                             onDispatch(QueueAction.SeedDemoCrowd)
-                                            showFeedback("Added ${activeCount * 3} mixed-priority tokens across $activeCount active departments.")
+                                            showFeedback(strings.setupSeedCrowdBtn(activeCount * 3))
                                         },
                                         onRequestResetAll = {
                                             pendingConfirm = PendingSetupConfirm.ResetAllData
@@ -179,28 +193,31 @@ fun SetupScreen(
                                                     avgConsultMinutes = avgMin,
                                                 ),
                                             )
-                                            showFeedback("Added department $name ($prefix) at $counter.")
+                                            showFeedback("$name ($prefix) • $counter")
                                         },
                                     )
                                 }
                             }
                         } else {
+                            DisplayAndVoiceConfigCard(
+                                preferences = preferences,
+                                onSelectBoardTheme = { mode ->
+                                    onSelectBoardTheme(mode)
+                                    showFeedback("${strings.setupThemeLabel}: ${strings.themeLabel(mode)}")
+                                },
+                                onSelectLanguage = onSelectLanguage,
+                                onToggleTts = onToggleTts,
+                            )
+
                             SimulationControlCard(
                                 snapshot = snapshot,
                                 onToggleSimulation = { enabled, speed ->
                                     onDispatch(QueueAction.SetSimulation(enabled, speed))
-                                    showFeedback(
-                                        if (enabled) {
-                                            "Live simulation ON (${speed}x speed)"
-                                        } else {
-                                            "Live simulation paused"
-                                        },
-                                    )
                                 },
                                 onSeedCrowd = {
                                     val activeCount = snapshot.departments.count { it.isActive }
                                     onDispatch(QueueAction.SeedDemoCrowd)
-                                    showFeedback("Added ${activeCount * 3} mixed-priority tokens across $activeCount active departments.")
+                                    showFeedback(strings.setupSeedCrowdBtn(activeCount * 3))
                                 },
                                 onRequestResetAll = {
                                     pendingConfirm = PendingSetupConfirm.ResetAllData
@@ -240,7 +257,7 @@ fun SetupScreen(
                                             avgConsultMinutes = avgMin,
                                         ),
                                     )
-                                    showFeedback("Added department $name ($prefix) at $counter.")
+                                    showFeedback("$name ($prefix) • $counter")
                                 },
                             )
                         }
@@ -252,14 +269,14 @@ fun SetupScreen(
 
     when (val confirm = pendingConfirm) {
         is PendingSetupConfirm.ClearQueue -> {
+            val deptName = strings.departmentName(confirm.department)
             ConfirmActionDialog(
-                title = "Clear ${confirm.department.name} Queue?",
-                message = "This will remove ${confirm.tokenCount} waiting and skipped tokens from ${confirm.department.name}. Currently serving and completed tokens remain recorded.",
-                confirmLabel = "Clear Queue",
+                title = strings.staffClearDialogTitle(deptName),
+                message = strings.staffClearDialogMsg(confirm.tokenCount, 0, deptName),
+                confirmLabel = strings.staffClearQueueBtn,
                 isDestructive = true,
                 onConfirm = {
                     onDispatch(QueueAction.ClearDepartmentQueue(confirm.department.id))
-                    showFeedback("Cleared waiting/skipped queue for ${confirm.department.name}.")
                     pendingConfirm = null
                 },
                 onDismiss = { pendingConfirm = null },
@@ -267,14 +284,14 @@ fun SetupScreen(
         }
 
         is PendingSetupConfirm.DeleteDepartment -> {
+            val deptName = strings.departmentName(confirm.department)
             ConfirmActionDialog(
-                title = "Delete ${confirm.department.name}?",
-                message = "This permanently removes ${confirm.department.name} (${confirm.department.codePrefix}) and its ${confirm.tokenCount} active/queued tokens across all open tabs.",
-                confirmLabel = "Delete Department",
+                title = "$deptName?",
+                message = "${strings.setupDeleteDeptBtn}: $deptName (${confirm.department.codePrefix})",
+                confirmLabel = strings.setupDeleteDeptBtn,
                 isDestructive = true,
                 onConfirm = {
                     onDispatch(QueueAction.DeleteDepartment(confirm.department.id))
-                    showFeedback("Deleted department ${confirm.department.name}.")
                     pendingConfirm = null
                 },
                 onDismiss = { pendingConfirm = null },
@@ -283,13 +300,12 @@ fun SetupScreen(
 
         PendingSetupConfirm.ResetAllData -> {
             ConfirmActionDialog(
-                title = "Reset All Demo Data?",
-                message = "This replaces all departments, queues, and simulation settings with the default government hospital OPD presets across all open tabs.",
-                confirmLabel = "Reset All Data",
+                title = strings.setupResetDialogTitle,
+                message = strings.setupResetDialogMsg,
+                confirmLabel = strings.setupResetAllBtn,
                 isDestructive = true,
                 onConfirm = {
                     onDispatch(QueueAction.ResetAllData)
-                    showFeedback("Reset OPD departments and queues to demo defaults.")
                     pendingConfirm = null
                 },
                 onDismiss = { pendingConfirm = null },
@@ -309,6 +325,7 @@ private fun DepartmentsListSection(
     modifier: Modifier = Modifier,
 ) {
     val semantic = QueueCareTheme.semanticColors
+    val strings = LocalAppStrings.current
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -320,12 +337,12 @@ private fun DepartmentsListSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "OPD Departments (${snapshot.departments.size})",
+                text = strings.setupDeptsHeading(snapshot.departments.size),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.ExtraBold,
             )
             Text(
-                text = "Changes recompute ETAs live",
+                text = strings.setupDeptsEtaHint,
                 style = MaterialTheme.typography.bodySmall,
                 color = semantic.subtleText,
             )

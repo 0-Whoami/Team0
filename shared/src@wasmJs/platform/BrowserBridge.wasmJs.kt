@@ -35,8 +35,8 @@ actual object BrowserBridge {
 
     actual fun isSpeechSupported(): Boolean = jsIsSpeechSupported()
 
-    actual fun speakText(text: String) {
-        jsSpeakText(text)
+    actual fun speakText(text: String, langTag: String, rate: Float) {
+        jsSpeakText(text, langTag, rate.toDouble())
     }
 
     actual fun stopSpeech() {
@@ -68,6 +68,15 @@ actual object BrowserBridge {
 
     actual fun toggleFullscreen() {
         jsToggleFullscreen()
+    }
+
+    actual fun subscribeFullscreenChange(onFullscreenChange: (Boolean) -> Unit): () -> Unit {
+        val handle = jsSubscribeFullscreenChange(onFullscreenChange)
+        return {
+            if (handle != null) {
+                jsUnsubscribeFullscreenChange(handle)
+            }
+        }
     }
 }
 
@@ -190,17 +199,79 @@ private fun jsIsSpeechSupported(): Boolean = js(
 )
 
 @OptIn(ExperimentalWasmJsInterop::class)
-private fun jsSpeakText(text: String): Unit = js(
+private fun jsSpeakText(text: String, langTag: String, rate: Double): Unit = js(
     """
     (() => {
         try {
-            if (typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
-                window.speechSynthesis.cancel();
+            if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+                return;
+            }
+            const synth = window.speechSynthesis;
+            const pickVoice = (voices, targetLang) => {
+                if (!voices || !voices.length) return null;
+                const target = (targetLang || 'en-IN').toLowerCase();
+                const prefix = target.split('-')[0];
+                const score = (v) => {
+                    const vLang = (v.lang || '').toLowerCase().replace('_', '-');
+                    const vName = (v.name || '').toLowerCase();
+                    let s = 0;
+                    if (vLang === target) s += 100;
+                    else if (vLang.startsWith(prefix + '-') || vLang === prefix) s += 60;
+                    else return -1;
+                    if (vName.includes('natural') || vName.includes('online')) s += 30;
+                    if (vName.includes('google')) s += 20;
+                    if (vName.includes('microsoft')) s += 15;
+                    if (vLang.endsWith('-in')) s += 10;
+                    if (!v.localService) s += 5;
+                    return s;
+                };
+                let best = null;
+                let bestScore = -1;
+                for (let i = 0; i < voices.length; i++) {
+                    const sc = score(voices[i]);
+                    if (sc > bestScore) {
+                        bestScore = sc;
+                        best = voices[i];
+                    }
+                }
+                return best;
+            };
+
+            const doSpeak = () => {
+                synth.cancel();
                 const utter = new SpeechSynthesisUtterance(text);
-                utter.rate = 0.95;
+                utter.lang = langTag || 'en-IN';
+                utter.rate = (rate && rate > 0.4 && rate < 2.0) ? rate : 0.94;
                 utter.pitch = 1.0;
-                utter.lang = 'en-IN';
-                window.speechSynthesis.speak(utter);
+                utter.volume = 1.0;
+                const voices = synth.getVoices ? synth.getVoices() : [];
+                const chosen = pickVoice(voices, utter.lang);
+                if (chosen) {
+                    utter.voice = chosen;
+                    utter.lang = chosen.lang || utter.lang;
+                }
+                synth.speak(utter);
+            };
+
+            const currentVoices = synth.getVoices ? synth.getVoices() : [];
+            if ((!currentVoices || currentVoices.length === 0) && typeof synth.addEventListener === 'function') {
+                let spoken = false;
+                const onVoices = () => {
+                    if (spoken) return;
+                    spoken = true;
+                    synth.removeEventListener('voiceschanged', onVoices);
+                    doSpeak();
+                };
+                synth.addEventListener('voiceschanged', onVoices);
+                setTimeout(() => {
+                    if (!spoken) {
+                        spoken = true;
+                        synth.removeEventListener('voiceschanged', onVoices);
+                        doSpeak();
+                    }
+                }, 180);
+            } else {
+                doSpeak();
             }
         } catch (e) {}
     })()
@@ -330,6 +401,37 @@ private fun jsToggleFullscreen(): Unit = js(
                 document.exitFullscreen();
             } else if (document.documentElement && document.documentElement.requestFullscreen) {
                 document.documentElement.requestFullscreen();
+            }
+        } catch (e) {}
+    })()
+    """
+)
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsSubscribeFullscreenChange(onChange: (Boolean) -> Unit): JsAny? = js(
+    """
+    (() => {
+        try {
+            if (typeof document === 'undefined') return null;
+            const listener = () => {
+                onChange(Boolean(document.fullscreenElement));
+            };
+            document.addEventListener('fullscreenchange', listener);
+            return listener;
+        } catch (e) {
+            return null;
+        }
+    })()
+    """
+)
+
+@OptIn(ExperimentalWasmJsInterop::class)
+private fun jsUnsubscribeFullscreenChange(handle: JsAny): Unit = js(
+    """
+    (() => {
+        try {
+            if (typeof document !== 'undefined' && handle) {
+                document.removeEventListener('fullscreenchange', handle);
             }
         } catch (e) {}
     })()

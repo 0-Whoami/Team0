@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.team0.queuecare.domain.Department
 import com.team0.queuecare.domain.Priority
+import com.team0.queuecare.i18n.LocalAppStrings
 import com.team0.queuecare.theme.QueueCareTheme
 
 @Composable
@@ -45,6 +46,7 @@ fun QuickIssueTokenDialog(
     onIssue: (departmentId: String, priority: Priority, patientLabel: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val strings = LocalAppStrings.current
     val activeDepts = remember(departments) { departments.filter { it.isActive } }
     var selectedDeptId by remember(activeDepts, initialDepartmentId) {
         val initial = activeDepts.firstOrNull { it.id == initialDepartmentId }?.id
@@ -59,11 +61,11 @@ fun QuickIssueTokenDialog(
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Quick-Issue Walk-in Token",
+                    text = strings.staffQuickIssueTitle,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Issue a normal, elderly, or emergency token directly from reception",
+                    text = strings.staffQuickIssueSubtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = QueueCareTheme.semanticColors.subtleText,
                 )
@@ -73,14 +75,14 @@ fun QuickIssueTokenDialog(
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (activeDepts.isEmpty()) {
                     Text(
-                        text = "No active departments available. Activate a department in Dept Setup.",
+                        text = strings.noActiveDepartmentsPatient,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "OPD Department",
+                            text = strings.selectDepartmentLabel,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -95,7 +97,7 @@ fun QuickIssueTokenDialog(
                                     selected = selectedDeptId == dept.id,
                                     onClick = { selectedDeptId = dept.id },
                                     label = {
-                                        Text("${dept.codePrefix} · ${dept.name}")
+                                        Text("${dept.codePrefix} · ${strings.departmentName(dept)}")
                                     },
                                 )
                             }
@@ -104,7 +106,7 @@ fun QuickIssueTokenDialog(
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "Priority Tier",
+                            text = strings.priorityLabel,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -138,12 +140,9 @@ fun QuickIssueTokenDialog(
                                             color = if (isSelected) colors.content else MaterialTheme.colorScheme.onSurface,
                                         )
                                         Text(
-                                            text = when (priority) {
-                                                Priority.NORMAL -> "Standard"
-                                                Priority.ELDERLY -> "60+ Senior"
-                                                Priority.EMERGENCY -> "Urgent"
-                                            },
+                                            text = strings.priorityLabel(priority),
                                             style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
                                             color = if (isSelected) colors.content else QueueCareTheme.semanticColors.subtleText,
                                         )
                                     }
@@ -158,8 +157,8 @@ fun QuickIssueTokenDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .onFocusChanged { onTextFocusChanged(it.isFocused) },
-                        label = { Text("Patient / Attendant Name (Optional)") },
-                        placeholder = { Text("e.g. Ramesh Kumar or Ward Referral") },
+                        label = { Text(strings.patientNameOptionalLabel) },
+                        placeholder = { Text(strings.patientNameHint) },
                         singleLine = true,
                     )
                 }
@@ -173,7 +172,7 @@ fun QuickIssueTokenDialog(
                     onIssue(selectedDeptId, selectedPriority, patientLabel.trim())
                 },
             ) {
-                Text("Issue Token")
+                Text(strings.staffIssueTokenBtn)
             }
         },
         dismissButton = {
@@ -183,7 +182,7 @@ fun QuickIssueTokenDialog(
                     onDismiss()
                 },
             ) {
-                Text("Cancel")
+                Text(strings.cancel)
             }
         },
     )
@@ -193,28 +192,29 @@ fun QuickIssueTokenDialog(
 fun ShortcutsLegendDialog(
     onDismiss: () -> Unit,
 ) {
+    val strings = LocalAppStrings.current
     val shortcuts = listOf(
-        "N" to "Call Next waiting patient (auto-completes active token)",
-        "D" to "Mark currently called patient as Done",
-        "R" to "Recall current token (re-triggers TV flash & voice alert)",
-        "S" to "Skip current token (opens confirmation dialog)",
-        "1 – 9" to "Switch active OPD department in the left rail",
-        "?" to "Toggle this keyboard shortcuts legend",
-        "Esc" to "Close open modal or confirmation dialog",
+        "N" to strings.staffCallNextBtn("..."),
+        "D" to strings.staffMarkDoneBtn,
+        "R" to strings.staffRecallBtn,
+        "S" to strings.staffSkipBtn,
+        "1 – 9" to strings.staffOpdDepartments,
+        "?" to strings.staffShortcutsBtn,
+        "Esc" to strings.cancel,
     )
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Staff Console Keyboard Shortcuts",
+                text = strings.staffShortcutsTitle,
                 fontWeight = FontWeight.Bold,
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Shortcuts are disabled automatically while typing in a search or name field.",
+                    text = strings.staffShortcutsNote,
                     style = MaterialTheme.typography.bodySmall,
                     color = QueueCareTheme.semanticColors.subtleText,
                 )
@@ -250,7 +250,7 @@ fun ShortcutsLegendDialog(
         },
         confirmButton = {
             Button(onClick = onDismiss) {
-                Text("Got It")
+                Text(strings.gotIt)
             }
         },
     )

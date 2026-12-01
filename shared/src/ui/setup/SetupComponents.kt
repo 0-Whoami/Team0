@@ -44,15 +44,19 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.team0.queuecare.domain.AppLanguage
+import com.team0.queuecare.domain.AppPreferences
+import com.team0.queuecare.domain.BoardThemeMode
 import com.team0.queuecare.domain.Department
 import com.team0.queuecare.domain.EtaCalculator
 import com.team0.queuecare.domain.Priority
 import com.team0.queuecare.domain.QueueSnapshot
 import com.team0.queuecare.domain.TokenStatus
+import com.team0.queuecare.i18n.LocalAppStrings
+import com.team0.queuecare.i18n.SpeechLocalizer
 import com.team0.queuecare.platform.BrowserBridge
 import com.team0.queuecare.state.QueueStore
 import com.team0.queuecare.theme.QueueCareTheme
-import com.team0.queuecare.theme.StatusColorPair
 import com.team0.queuecare.ui.components.PillBadge
 import com.team0.queuecare.ui.components.TokenCodeText
 import kotlin.math.roundToInt
@@ -63,11 +67,10 @@ fun SetupSummaryHeader(
     modifier: Modifier = Modifier,
 ) {
     val semantic = QueueCareTheme.semanticColors
+    val strings = LocalAppStrings.current
     val activeCount = snapshot.departments.count { it.isActive }
-    val pausedCount = snapshot.departments.size - activeCount
     val waitingCount = snapshot.tokens.count { it.status == TokenStatus.WAITING }
     val calledCount = snapshot.tokens.count { it.status == TokenStatus.CALLED }
-    val skippedCount = snapshot.tokens.count { it.status == TokenStatus.SKIPPED }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -76,71 +79,181 @@ fun SetupSummaryHeader(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = "OPD Department Setup & Live Controls",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "Configure OPD counters, consult durations, and live simulation. Changes sync immediately across all open tabs.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = semantic.subtleText,
-                    )
-                }
-            }
+            Text(
+                text = strings.setupTitle,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = strings.setupSubtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = semantic.subtleText,
+            )
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                PillBadge(
-                    text = "$activeCount ACTIVE DEPTS",
-                    colors = semantic.called,
-                )
-                if (pausedCount > 0) {
-                    PillBadge(
-                        text = "$pausedCount PAUSED",
-                        colors = semantic.done,
-                    )
-                }
-                PillBadge(
-                    text = "$waitingCount WAITING",
-                    colors = semantic.waiting,
-                )
-                PillBadge(
-                    text = "$calledCount SERVING",
-                    colors = semantic.normal,
-                )
-                if (skippedCount > 0) {
-                    PillBadge(
-                        text = "$skippedCount SKIPPED",
-                        colors = semantic.skipped,
-                    )
-                }
+                PillBadge(text = "$activeCount ${strings.staffActiveLabel.uppercase()}", colors = semantic.called)
+                PillBadge(text = "$waitingCount ${strings.staffWaitingLabel.uppercase()}", colors = semantic.waiting)
+                PillBadge(text = "$calledCount ${strings.statusCalled.uppercase()}", colors = semantic.normal)
                 PillBadge(
                     text = if (snapshot.simulationEnabled) {
-                        "SIM ON (${snapshot.simulationSpeedMultiplier}X)"
+                        "${strings.liveSimTag} (${snapshot.simulationSpeedMultiplier}X)"
                     } else {
                         "SIM OFF"
                     },
                     colors = if (snapshot.simulationEnabled) semantic.called else semantic.done,
                 )
-                PillBadge(
-                    text = "SYNC v${snapshot.version}",
-                    colors = semantic.elderly,
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DisplayAndVoiceConfigCard(
+    preferences: AppPreferences,
+    onSelectBoardTheme: (BoardThemeMode) -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    onToggleTts: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val semantic = QueueCareTheme.semanticColors
+    val strings = LocalAppStrings.current
+    val speechSupported = remember { BrowserBridge.isSpeechSupported() }
+
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, semantic.cardBorder),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = strings.setupConfigTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
+                Text(
+                    text = strings.setupConfigSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = semantic.subtleText,
+                )
+            }
+
+            // 1. Display Board Theme selector (Display Board only)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = strings.setupThemeLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    BoardThemeMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = preferences.boardThemeMode == mode,
+                            onClick = { onSelectBoardTheme(mode) },
+                            label = {
+                                Text(
+                                    text = strings.themeLabel(mode),
+                                    fontWeight = if (preferences.boardThemeMode == mode) FontWeight.Bold else FontWeight.Medium,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = semantic.cardBorder.copy(alpha = 0.55f))
+
+            // 2. Language selector
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = strings.setupLanguageLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AppLanguage.entries.forEach { lang ->
+                        FilterChip(
+                            selected = preferences.language == lang,
+                            onClick = { onSelectLanguage(lang) },
+                            label = {
+                                Text(
+                                    text = lang.nativeName,
+                                    fontWeight = if (preferences.language == lang) FontWeight.Bold else FontWeight.Medium,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = semantic.cardBorder.copy(alpha = 0.55f))
+
+            // 3. Voice Announcement Toggle + Test Button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = strings.setupVoiceLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = when {
+                            !speechSupported -> strings.setupVoiceUnsupported
+                            preferences.ttsEnabled -> strings.setupVoiceEnabledDesc
+                            else -> strings.setupVoiceDisabledDesc
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = semantic.subtleText,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Switch(
+                    checked = preferences.ttsEnabled,
+                    enabled = speechSupported,
+                    onCheckedChange = { enabled ->
+                        onToggleTts(enabled)
+                        if (!enabled) BrowserBridge.stopSpeech()
+                    },
+                )
+            }
+
+            if (speechSupported) {
+                FilledTonalButton(
+                    onClick = {
+                        BrowserBridge.speakText(
+                            text = SpeechLocalizer.sampleTestSpeech(preferences.language),
+                            langTag = preferences.language.localeTag,
+                        )
+                    },
+                    enabled = preferences.ttsEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "${strings.setupTestVoiceBtn} (${preferences.language.nativeName})",
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
     }
@@ -156,13 +269,9 @@ fun SimulationControlCard(
     modifier: Modifier = Modifier,
 ) {
     val semantic = QueueCareTheme.semanticColors
+    val strings = LocalAppStrings.current
     val activeDeptsCount = snapshot.departments.count { it.isActive }
-    val speedOptions = listOf(
-        1 to "Normal (1x)",
-        2 to "Brisk (2x)",
-        3 to "Fast (3x)",
-        5 to "Turbo (5x)",
-    )
+    val speedOptions = listOf(1, 2, 3, 5)
     val intervalSeconds = when (snapshot.simulationSpeedMultiplier.coerceIn(1, 5)) {
         1 -> "7.0s"
         2 -> "3.5s"
@@ -187,41 +296,32 @@ fun SimulationControlCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Simulation & Demo Controls",
+                        text = strings.setupSimTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
                         text = if (snapshot.simulationEnabled) {
-                            "Auto-issuing & calling tokens every ~$intervalSeconds"
+                            strings.setupSimSubtitleOn(intervalSeconds)
                         } else {
-                            "Enable to simulate live OPD arrivals and consult completions"
+                            strings.setupSimSubtitleOff
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = semantic.subtleText,
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    PillBadge(
-                        text = if (snapshot.simulationEnabled) "ON" else "OFF",
-                        colors = if (snapshot.simulationEnabled) semantic.called else semantic.done,
-                    )
-                    Switch(
-                        checked = snapshot.simulationEnabled,
-                        onCheckedChange = { enabled ->
-                            onToggleSimulation(enabled, snapshot.simulationSpeedMultiplier)
-                        },
-                    )
-                }
+                Switch(
+                    checked = snapshot.simulationEnabled,
+                    onCheckedChange = { enabled ->
+                        onToggleSimulation(enabled, snapshot.simulationSpeedMultiplier)
+                    },
+                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Simulation Speed",
+                    text = strings.setupSimSpeedLabel,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -229,7 +329,7 @@ fun SimulationControlCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    speedOptions.forEach { (multiplier, label) ->
+                    speedOptions.forEach { multiplier ->
                         FilterChip(
                             selected = snapshot.simulationSpeedMultiplier == multiplier,
                             onClick = {
@@ -237,7 +337,7 @@ fun SimulationControlCard(
                             },
                             label = {
                                 Text(
-                                    text = label,
+                                    text = "${multiplier}x",
                                     fontWeight = if (snapshot.simulationSpeedMultiplier == multiplier) {
                                         FontWeight.Bold
                                     } else {
@@ -254,7 +354,7 @@ fun SimulationControlCard(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Demo Data Presets",
+                    text = strings.setupDemoPresetsLabel,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -265,9 +365,9 @@ fun SimulationControlCard(
                 ) {
                     Text(
                         text = if (activeDeptsCount > 0) {
-                            "Seed Busy OPD Crowd (+${activeDeptsCount * 3} Mixed Tokens)"
+                            strings.setupSeedCrowdBtn(activeDeptsCount * 3)
                         } else {
-                            "Seed Busy OPD Crowd (Activate a Dept First)"
+                            strings.setupSeedCrowdDisabled
                         },
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -281,41 +381,18 @@ fun SimulationControlCard(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
                 ) {
                     Text(
-                        text = "Reset All Demo Data",
+                        text = strings.setupResetAllBtn,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
 
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                border = BorderStroke(1.dp, semantic.cardBorder.copy(alpha = 0.7f)),
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = "Multi-Tab Sync Status",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = "Channel: ${QueueStore.BROADCAST_CHANNEL}  •  Version: v${snapshot.version}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = semantic.subtleText,
-                    )
-                    Text(
-                        text = "Last sync: ${BrowserBridge.formatClockTime(snapshot.updatedAtEpochMs)}  •  Tab: ${QueueStore.tabId.takeLast(9)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = semantic.subtleText,
-                    )
-                }
-            }
+            Text(
+                text = "Sync v${snapshot.version} • ${BrowserBridge.formatClockTime(snapshot.updatedAtEpochMs)} • ${QueueStore.tabId.takeLast(8)}",
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                color = semantic.subtleText,
+            )
         }
     }
 }
@@ -327,23 +404,20 @@ fun AddDepartmentCard(
     modifier: Modifier = Modifier,
 ) {
     val semantic = QueueCareTheme.semanticColors
+    val strings = LocalAppStrings.current
     var name by remember { mutableStateOf("") }
     var prefix by remember { mutableStateOf("") }
     var counter by remember { mutableStateOf("") }
     var avgMinutes by remember { mutableStateOf(8f) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
-    val cleanPrefix = prefix.trim().uppercase()
-    val duplicatePrefix = cleanPrefix.isNotEmpty() &&
-        existingDepartments.any { it.codePrefix.equals(cleanPrefix, ignoreCase = true) }
-
     fun submit() {
         val trimmedName = name.trim()
         val trimmedPrefix = prefix.trim().uppercase().filter { it.isLetterOrDigit() }.take(4)
         val trimmedCounter = counter.trim()
         when {
-            trimmedName.isEmpty() -> errorText = "Enter a department name (e.g., Dermatology)."
-            trimmedPrefix.length < 2 -> errorText = "Prefix must be 2–4 characters (e.g., DRM)."
+            trimmedName.isEmpty() -> errorText = "Enter a department name."
+            trimmedPrefix.length < 2 -> errorText = "Prefix must be 2–4 characters."
             else -> {
                 onAddDepartment(
                     trimmedName,
@@ -371,12 +445,12 @@ fun AddDepartmentCard(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "Add New OPD Department",
+                    text = strings.setupAddDeptTitle,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "New departments appear immediately on Patient, Staff, and Display Board views.",
+                    text = strings.setupAddDeptSubtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = semantic.subtleText,
                 )
@@ -388,7 +462,7 @@ fun AddDepartmentCard(
                     name = it
                     errorText = null
                 },
-                label = { Text("Department Name") },
+                label = { Text(strings.setupDeptNameLabel) },
                 placeholder = { Text("e.g., Dermatology") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
@@ -408,7 +482,7 @@ fun AddDepartmentCard(
                         prefix = raw.uppercase().filter { it.isLetterOrDigit() }.take(4)
                         errorText = null
                     },
-                    label = { Text("Prefix (2–4)") },
+                    label = { Text(strings.setupPrefixLabel) },
                     placeholder = { Text("DRM") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
@@ -423,7 +497,7 @@ fun AddDepartmentCard(
                         counter = it
                         errorText = null
                     },
-                    label = { Text("Counter / Room") },
+                    label = { Text(strings.setupCounterLabel) },
                     placeholder = { Text("Room 208") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
@@ -435,20 +509,12 @@ fun AddDepartmentCard(
                 )
             }
 
-            if (duplicatePrefix) {
-                Text(
-                    text = "Warning: Prefix \"$cleanPrefix\" is already used by another department.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = semantic.skipped.content,
-                )
-            }
-
             ConsultTimeControl(
+                label = strings.setupAvgConsultLabel,
                 minutes = avgMinutes.roundToInt().coerceIn(2, 30),
                 sliderValue = avgMinutes,
                 onSliderChange = { avgMinutes = it },
                 onStepChange = { avgMinutes = it.coerceIn(2, 30).toFloat() },
-                subtleTextColor = semantic.subtleText,
             )
 
             if (errorText != null) {
@@ -464,7 +530,7 @@ fun AddDepartmentCard(
                 onClick = ::submit,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Add Department", fontWeight = FontWeight.Bold)
+                Text(strings.setupAddDeptBtn, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -482,6 +548,7 @@ fun DepartmentSetupCard(
     modifier: Modifier = Modifier,
 ) {
     val semantic = QueueCareTheme.semanticColors
+    val strings = LocalAppStrings.current
     val waitingTokens = remember(snapshot.tokens, department.id) {
         EtaCalculator.orderedWaitingForDepartment(snapshot.tokens, department.id)
     }
@@ -528,8 +595,6 @@ fun DepartmentSetupCard(
 
     val clearableCount = waitingTokens.size + skippedTokens.size
     val canDelete = totalDepartments > 1
-    val nextWaitingEta = waitingTokens.firstOrNull()?.estimatedWaitMinutes
-    val tailEta = waitingTokens.lastOrNull()?.estimatedWaitMinutes
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -541,7 +606,7 @@ fun DepartmentSetupCard(
             },
         ),
         border = BorderStroke(
-            width = if (department.isActive) 1.dp else 1.dp,
+            width = 1.dp,
             color = if (department.isActive) semantic.cardBorder else semantic.done.border,
         ),
     ) {
@@ -549,7 +614,6 @@ fun DepartmentSetupCard(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Top bar: Code prefix, Name, Active Switch
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -567,18 +631,10 @@ fun DepartmentSetupCard(
                         } else {
                             semantic.done.container
                         },
-                        border = BorderStroke(
-                            1.dp,
-                            if (department.isActive) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-                            } else {
-                                semantic.done.border
-                            },
-                        ),
                     ) {
                         TokenCodeText(
                             code = department.codePrefix,
-                            fontSize = 18.sp,
+                            fontSize = 17.sp,
                             color = if (department.isActive) {
                                 MaterialTheme.colorScheme.onPrimaryContainer
                             } else {
@@ -590,12 +646,18 @@ fun DepartmentSetupCard(
 
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = department.name,
+                            text = strings.departmentName(department),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "${department.counterName}  •  Next token #${department.nextSequence.toString().padStart(3, '0')}",
+                            text = buildString {
+                                append(strings.counterLabel(department.counterName))
+                                append("  •  ")
+                                append(if (calledToken != null) "${strings.nowServingShort}: ${calledToken.code}" else strings.staffCounterIdle)
+                                append("  •  ${waitingTokens.size} ${strings.waitingShort}")
+                                if (emergencyWaiting > 0) append(" ($emergencyWaiting ${Priority.EMERGENCY.shortCode})")
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = semantic.subtleText,
                         )
@@ -607,7 +669,7 @@ fun DepartmentSetupCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     PillBadge(
-                        text = if (department.isActive) "ACTIVE" else "PAUSED",
+                        text = if (department.isActive) strings.setupActiveSwitchLabel else strings.setupPausedSwitchLabel,
                         colors = if (department.isActive) semantic.called else semantic.done,
                     )
                     Switch(
@@ -619,56 +681,14 @@ fun DepartmentSetupCard(
                 }
             }
 
-            // Live department queue badges
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PillBadge(
-                    text = if (calledToken != null) "SERVING ${calledToken.code}" else "COUNTER IDLE",
-                    colors = if (calledToken != null) semantic.called else semantic.done,
-                )
-                PillBadge(
-                    text = "${waitingTokens.size} WAITING",
-                    colors = semantic.waiting,
-                )
-                if (emergencyWaiting > 0) {
-                    PillBadge(
-                        text = "$emergencyWaiting EMERGENCY",
-                        colors = semantic.emergency,
-                    )
-                }
-                if (skippedTokens.isNotEmpty()) {
-                    PillBadge(
-                        text = "${skippedTokens.size} SKIPPED",
-                        colors = semantic.skipped,
-                    )
-                }
-                if (nextWaitingEta != null) {
-                    val rangeText = if (tailEta != null && tailEta > nextWaitingEta) {
-                        "ETA ~$nextWaitingEta–$tailEta MIN"
-                    } else {
-                        "NEXT ETA ~$nextWaitingEta MIN"
-                    }
-                    PillBadge(
-                        text = rangeText,
-                        colors = StatusColorPair(
-                            container = MaterialTheme.colorScheme.secondaryContainer,
-                            content = MaterialTheme.colorScheme.onSecondaryContainer,
-                            border = MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f),
-                        ),
-                    )
-                }
-            }
-
-            // Instant Avg Consult Time Control (recomputes ETAs across all tabs immediately)
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                border = BorderStroke(1.dp, semantic.cardBorder.copy(alpha = 0.7f)),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                border = BorderStroke(1.dp, semantic.cardBorder.copy(alpha = 0.65f)),
             ) {
                 Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                     ConsultTimeControl(
+                        label = strings.setupAvgConsultLabel,
                         minutes = department.avgConsultMinutes,
                         sliderValue = sliderMinutes,
                         onSliderChange = { raw ->
@@ -685,12 +705,10 @@ fun DepartmentSetupCard(
                                 onUpdateDepartment(department.copy(avgConsultMinutes = clamped))
                             }
                         },
-                        subtleTextColor = semantic.subtleText,
                     )
                 }
             }
 
-            // Editable Name / Prefix / Counter fields (responsive for mobile & desktop)
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 if (maxWidth >= 520.dp) {
                     Row(
@@ -703,12 +721,8 @@ fun DepartmentSetupCard(
                                 editedName = it
                                 detailError = null
                             },
-                            label = { Text("Department Name") },
+                            label = { Text(strings.setupDeptNameLabel) },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                capitalization = KeyboardCapitalization.Words,
-                                imeAction = ImeAction.Next,
-                            ),
                             modifier = Modifier.weight(1.4f),
                         )
                         OutlinedTextField(
@@ -717,12 +731,8 @@ fun DepartmentSetupCard(
                                 editedPrefix = raw.uppercase().filter { it.isLetterOrDigit() }.take(4)
                                 detailError = null
                             },
-                            label = { Text("Prefix") },
+                            label = { Text(strings.setupPrefixLabel) },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                capitalization = KeyboardCapitalization.Characters,
-                                imeAction = ImeAction.Next,
-                            ),
                             modifier = Modifier.weight(0.75f),
                         )
                         OutlinedTextField(
@@ -731,13 +741,8 @@ fun DepartmentSetupCard(
                                 editedCounter = it
                                 detailError = null
                             },
-                            label = { Text("Counter / Room") },
+                            label = { Text(strings.setupCounterLabel) },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                capitalization = KeyboardCapitalization.Words,
-                                imeAction = ImeAction.Done,
-                            ),
-                            keyboardActions = KeyboardActions(onDone = { saveTextEdits() }),
                             modifier = Modifier.weight(1.1f),
                         )
                     }
@@ -752,12 +757,8 @@ fun DepartmentSetupCard(
                                 editedName = it
                                 detailError = null
                             },
-                            label = { Text("Department Name") },
+                            label = { Text(strings.setupDeptNameLabel) },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                capitalization = KeyboardCapitalization.Words,
-                                imeAction = ImeAction.Next,
-                            ),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Row(
@@ -770,12 +771,8 @@ fun DepartmentSetupCard(
                                     editedPrefix = raw.uppercase().filter { it.isLetterOrDigit() }.take(4)
                                     detailError = null
                                 },
-                                label = { Text("Prefix") },
+                                label = { Text(strings.setupPrefixLabel) },
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    capitalization = KeyboardCapitalization.Characters,
-                                    imeAction = ImeAction.Next,
-                                ),
                                 modifier = Modifier.weight(0.85f),
                             )
                             OutlinedTextField(
@@ -784,13 +781,8 @@ fun DepartmentSetupCard(
                                     editedCounter = it
                                     detailError = null
                                 },
-                                label = { Text("Counter / Room") },
+                                label = { Text(strings.setupCounterLabel) },
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(
-                                    capitalization = KeyboardCapitalization.Words,
-                                    imeAction = ImeAction.Done,
-                                ),
-                                keyboardActions = KeyboardActions(onDone = { saveTextEdits() }),
                                 modifier = Modifier.weight(1.35f),
                             )
                         }
@@ -806,7 +798,6 @@ fun DepartmentSetupCard(
                 )
             }
 
-            // Footer Actions
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -814,7 +805,7 @@ fun DepartmentSetupCard(
             ) {
                 if (hasPendingTextEdits) {
                     Button(onClick = ::saveTextEdits) {
-                        Text("Save Details", fontWeight = FontWeight.Bold)
+                        Text(strings.saveDetails, fontWeight = FontWeight.Bold)
                     }
                     TextButton(
                         onClick = {
@@ -824,7 +815,7 @@ fun DepartmentSetupCard(
                             detailError = null
                         },
                     ) {
-                        Text("Discard")
+                        Text(strings.discard)
                     }
                 }
 
@@ -834,7 +825,7 @@ fun DepartmentSetupCard(
                     onClick = onRequestClearQueue,
                     enabled = clearableCount > 0,
                 ) {
-                    Text("Clear Queue ($clearableCount)")
+                    Text(strings.setupClearQueueCountBtn(clearableCount))
                 }
 
                 OutlinedButton(
@@ -852,7 +843,7 @@ fun DepartmentSetupCard(
                         },
                     ),
                 ) {
-                    Text(if (canDelete) "Delete Dept" else "Keep 1+ Dept")
+                    Text(if (canDelete) strings.setupDeleteDeptBtn else strings.setupKeepOneDeptBtn)
                 }
             }
         }
@@ -861,11 +852,11 @@ fun DepartmentSetupCard(
 
 @Composable
 private fun ConsultTimeControl(
+    label: String,
     minutes: Int,
     sliderValue: Float,
     onSliderChange: (Float) -> Unit,
     onStepChange: (Int) -> Unit,
-    subtleTextColor: androidx.compose.ui.graphics.Color,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
@@ -873,18 +864,11 @@ private fun ConsultTimeControl(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
-                Text(
-                    text = "Avg Consult Time",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "Adjusting immediately recalculates waiting ETAs",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = subtleTextColor,
-                )
-            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -922,25 +906,5 @@ private fun ConsultTimeControl(
             steps = 27,
             modifier = Modifier.fillMaxWidth(),
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = "2 min (Fast)",
-                style = MaterialTheme.typography.labelSmall,
-                color = subtleTextColor,
-            )
-            Text(
-                text = "15 min",
-                style = MaterialTheme.typography.labelSmall,
-                color = subtleTextColor,
-            )
-            Text(
-                text = "30 min (Long)",
-                style = MaterialTheme.typography.labelSmall,
-                color = subtleTextColor,
-            )
-        }
     }
 }

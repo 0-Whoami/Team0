@@ -3,13 +3,11 @@ package com.team0.queuecare.ui.patient
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -23,60 +21,44 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.team0.queuecare.domain.Token
-import com.team0.queuecare.domain.TokenStatus
+import com.team0.queuecare.i18n.LocalAppStrings
 import com.team0.queuecare.theme.QueueCareTheme
 
 @Composable
 internal fun TrackByCodeCard(
     tokens: List<Token>,
-    currentMyTokenId: String?,
-    onSelectTokenId: (String) -> Unit,
+    onAddTrackedTokenId: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val semantic = QueueCareTheme.semanticColors
+    val strings = LocalAppStrings.current
     var query by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    val quickSuggestions = remember(tokens, currentMyTokenId) {
-        tokens
-            .filter {
-                (it.id != currentMyTokenId) &&
-                    (it.status == TokenStatus.WAITING || it.status == TokenStatus.CALLED || it.status == TokenStatus.SKIPPED)
-            }
-            .take(4)
-    }
-
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, semantic.cardBorder),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "Track Another Token by Code",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "For attendants or returning patients — enter a token code like MED-004.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = semantic.subtleText,
-                )
-            }
+            Text(
+                text = strings.trackByCodeHeading,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedTextField(
                     value = query,
@@ -86,7 +68,7 @@ internal fun TrackByCodeCard(
                     },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    placeholder = { Text("e.g. MED-004") },
+                    placeholder = { Text(strings.trackByCodeHint) },
                     isError = errorMessage != null,
                 )
                 Button(
@@ -95,19 +77,19 @@ internal fun TrackByCodeCard(
                         if (found != null) {
                             errorMessage = null
                             query = ""
-                            onSelectTokenId(found.id)
+                            onAddTrackedTokenId(found.id)
                         } else {
                             errorMessage = if (query.isBlank()) {
-                                "Enter a token code first."
+                                strings.enterTokenCodeError
                             } else {
-                                "No token found matching \"${query.trim().uppercase()}\"."
+                                strings.tokenNotFoundError(query.trim().uppercase())
                             }
                         }
                     },
-                    modifier = Modifier.height(52.dp),
+                    modifier = Modifier.height(50.dp),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("Track", fontWeight = FontWeight.Bold)
+                    Text(strings.trackBtn, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -117,36 +99,6 @@ internal fun TrackByCodeCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
-            }
-
-            if (quickSuggestions.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Quick switch to an active OPD token:",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = semantic.subtleText,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        quickSuggestions.forEach { candidate ->
-                            AssistChip(
-                                onClick = {
-                                    errorMessage = null
-                                    onSelectTokenId(candidate.id)
-                                },
-                                label = {
-                                    Text(
-                                        text = "${candidate.code} (${candidate.status.label})",
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
             }
         }
     }

@@ -1,13 +1,15 @@
 package com.team0.queuecare.ui.board
 
+import com.team0.queuecare.domain.AppLanguage
 import com.team0.queuecare.domain.CallAnnouncement
 import com.team0.queuecare.domain.Department
-import com.team0.queuecare.domain.Priority
 import com.team0.queuecare.domain.Token
 import com.team0.queuecare.domain.TokenStatus
+import com.team0.queuecare.i18n.SpeechLocalizer
 
 data class BoardUpcomingItem(
     val token: Token,
+    val departmentId: String,
     val departmentName: String,
     val counterName: String,
 )
@@ -15,28 +17,21 @@ data class BoardUpcomingItem(
 object BoardAnnouncementHelper {
 
     fun spellTokenForSpeech(tokenCode: String): String =
-        tokenCode
-            .trim()
-            .uppercase()
-            .filter { it.isLetterOrDigit() }
-            .map { it.toString() }
-            .joinToString(" ")
+        SpeechLocalizer.spellTokenForSpeech(tokenCode, AppLanguage.EN)
 
-    fun formatTtsAnnouncement(announcement: CallAnnouncement): String {
-        val spokenCode = spellTokenForSpeech(announcement.tokenCode)
-        val prefix = when {
-            announcement.priority == Priority.EMERGENCY -> "Emergency attention. "
-            announcement.isRecall -> "Reminder. "
-            else -> "Attention please. "
-        }
-        return "${prefix}Token $spokenCode, please proceed to ${announcement.departmentName}, ${announcement.counterName}."
-    }
+    fun formatTtsAnnouncement(
+        announcement: CallAnnouncement,
+        language: AppLanguage = AppLanguage.EN,
+    ): String = SpeechLocalizer.formatAnnouncement(announcement, language)
 
     fun upcomingQueueItems(
         departments: List<Department>,
         tokens: List<Token>,
+        departmentIdFilter: String? = null,
     ): List<BoardUpcomingItem> {
-        val activeDepts = departments.filter { it.isActive }.associateBy { it.id }
+        val activeDepts = departments
+            .filter { it.isActive && (departmentIdFilter == null || it.id == departmentIdFilter) }
+            .associateBy { it.id }
         return tokens
             .asSequence()
             .filter { it.status == TokenStatus.WAITING && activeDepts.containsKey(it.departmentId) }
@@ -55,6 +50,7 @@ object BoardAnnouncementHelper {
                 val dept = activeDepts.getValue(token.departmentId)
                 BoardUpcomingItem(
                     token = token,
+                    departmentId = dept.id,
                     departmentName = dept.name,
                     counterName = dept.counterName,
                 )

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.team0.queuecare.domain.Priority
 import com.team0.queuecare.domain.TokenStatus
+import com.team0.queuecare.i18n.LocalAppStrings
 import com.team0.queuecare.theme.QueueCareTheme
 import com.team0.queuecare.theme.StatusColorPair
 
@@ -31,9 +32,11 @@ fun StatusBadge(
     status: TokenStatus,
     modifier: Modifier = Modifier,
 ) {
-    val pair = QueueCareTheme.semanticColors.forStatus(status)
+    val semantic = QueueCareTheme.semanticColors
+    val strings = LocalAppStrings.current
+    val pair = semantic.forStatus(status)
     PillBadge(
-        text = status.label.uppercase(),
+        text = strings.statusLabel(status).uppercase(),
         colors = pair,
         modifier = modifier,
     )
@@ -45,9 +48,11 @@ fun PriorityBadge(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
-    val pair = QueueCareTheme.semanticColors.forPriority(priority)
+    val semantic = QueueCareTheme.semanticColors
+    val strings = LocalAppStrings.current
+    val pair = semantic.forPriority(priority)
     PillBadge(
-        text = if (compact) priority.shortCode else priority.label.uppercase(),
+        text = if (compact) priority.shortCode else strings.priorityLabel(priority).uppercase(),
         colors = pair,
         modifier = modifier,
     )
@@ -75,7 +80,7 @@ fun PillBadge(
                 color = colors.content,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 0.5.sp,
+                letterSpacing = 0.4.sp,
             )
         }
     }
@@ -108,6 +113,7 @@ fun ConfirmActionDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val strings = LocalAppStrings.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -136,7 +142,7 @@ fun ConfirmActionDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Text(strings.cancel)
             }
         },
     )

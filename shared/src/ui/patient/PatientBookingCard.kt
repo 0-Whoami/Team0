@@ -24,10 +24,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.team0.queuecare.domain.Priority
+import com.team0.queuecare.i18n.LocalAppStrings
 import com.team0.queuecare.theme.QueueCareTheme
 
 @Composable
@@ -44,39 +46,33 @@ internal fun GetTokenCard(
     modifier: Modifier = Modifier,
 ) {
     val semantic = QueueCareTheme.semanticColors
+    val strings = LocalAppStrings.current
     val selectedDeptSummary = departments.firstOrNull { it.department.id == selectedDepartmentId }
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, semantic.cardBorder),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = if (isSecondaryForm) "Book Another OPD Token" else "Get Your OPD Token",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "Choose your OPD department and priority category to receive a live queue number.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = semantic.subtleText,
-                )
-            }
+            Text(
+                text = if (isSecondaryForm) strings.getAnotherTokenHeading else strings.getTokenHeading,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
 
+            // 1. Compact Department Grid
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "1. SELECT DEPARTMENT",
+                    text = strings.selectDepartmentLabel,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp,
                     color = semantic.subtleText,
                 )
 
@@ -88,19 +84,19 @@ internal fun GetTokenCard(
                         border = BorderStroke(1.dp, semantic.skipped.border),
                     ) {
                         Text(
-                            text = "No active OPD departments right now. Please enable a department in Dept Setup.",
-                            modifier = Modifier.padding(14.dp),
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = strings.noActiveDepartmentsPatient,
+                            modifier = Modifier.padding(12.dp),
+                            style = MaterialTheme.typography.bodySmall,
                             color = semantic.skipped.content,
                         )
                     }
                 } else {
                     val rows = departments.chunked(2)
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         rows.forEach { pair ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 pair.forEach { summary ->
                                     DepartmentOptionTile(
@@ -119,73 +115,87 @@ internal fun GetTokenCard(
                 }
             }
 
+            // 2. Single-row Segmented Priority Selector
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "2. PRIORITY CATEGORY",
+                    text = strings.priorityLabel,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp,
                     color = semantic.subtleText,
                 )
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PriorityOptionRow(
-                        priority = Priority.NORMAL,
-                        subtitle = "Standard queue order (FIFO)",
-                        selected = selectedPriority == Priority.NORMAL,
-                        onClick = { onSelectPriority(Priority.NORMAL) },
-                    )
-                    PriorityOptionRow(
-                        priority = Priority.ELDERLY,
-                        subtitle = "Senior citizens (60+), pregnant & differently-abled",
-                        selected = selectedPriority == Priority.ELDERLY,
-                        onClick = { onSelectPriority(Priority.ELDERLY) },
-                    )
-                    PriorityOptionRow(
-                        priority = Priority.EMERGENCY,
-                        subtitle = "Urgent medical attention — jumps to front of queue",
-                        selected = selectedPriority == Priority.EMERGENCY,
-                        onClick = { onSelectPriority(Priority.EMERGENCY) },
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(Priority.NORMAL, Priority.ELDERLY, Priority.EMERGENCY).forEach { priority ->
+                        val pColors = semantic.forPriority(priority)
+                        val selected = selectedPriority == priority
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onSelectPriority(priority) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) pColors.container else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                            border = BorderStroke(
+                                width = if (selected) 2.dp else 1.dp,
+                                color = if (selected) pColors.border else semantic.cardBorder,
+                            ),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = strings.priorityLabel(priority),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = if (selected) pColors.content else MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = priority.shortCode,
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) pColors.content.copy(alpha = 0.85f) else semantic.subtleText,
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "3. PATIENT / ATTENDANT NAME (OPTIONAL)",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp,
-                    color = semantic.subtleText,
-                )
-                OutlinedTextField(
-                    value = patientLabel,
-                    onValueChange = onPatientLabelChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    placeholder = { Text("e.g. Ramesh Kumar or Ward Note") },
-                    trailingIcon = if (patientLabel.isNotEmpty()) {
-                        {
-                            TextButton(onClick = { onPatientLabelChange("") }) {
-                                Text("Clear")
-                            }
+            // 3. Optional Patient Name + Primary CTA
+            OutlinedTextField(
+                value = patientLabel,
+                onValueChange = onPatientLabelChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(strings.patientNameOptionalLabel) },
+                placeholder = { Text(strings.patientNameHint) },
+                trailingIcon = if (patientLabel.isNotEmpty()) {
+                    {
+                        TextButton(onClick = { onPatientLabelChange("") }) {
+                            Text(strings.clear)
                         }
-                    } else {
-                        null
-                    },
-                )
-            }
+                    }
+                } else {
+                    null
+                },
+            )
 
             val isEmergency = selectedPriority == Priority.EMERGENCY
-            val emergencyColors = semantic.emergency
             Button(
                 onClick = onIssueToken,
                 enabled = selectedDeptSummary != null,
-                modifier = Modifier.fillMaxWidth().height(54.dp),
-                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = if (isEmergency) {
                     ButtonDefaults.buttonColors(
-                        containerColor = emergencyColors.border,
+                        containerColor = semantic.emergency.border,
                         contentColor = MaterialTheme.colorScheme.onError,
                     )
                 } else {
@@ -193,13 +203,13 @@ internal fun GetTokenCard(
                 },
             ) {
                 val ctaLabel = when {
-                    selectedDeptSummary == null -> "Select a Department"
-                    isEmergency -> "Get Emergency Token (${selectedDeptSummary.department.codePrefix})"
-                    else -> "Get OPD Token (${selectedDeptSummary.department.codePrefix})"
+                    selectedDeptSummary == null -> strings.selectDepartmentFirst
+                    isEmergency -> strings.getEmergencyTokenCta(selectedDeptSummary.department.codePrefix)
+                    else -> strings.getTokenCta(selectedDeptSummary.department.codePrefix)
                 }
                 Text(
                     text = ctaLabel,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -215,11 +225,12 @@ private fun DepartmentOptionTile(
     modifier: Modifier = Modifier,
 ) {
     val semantic = QueueCareTheme.semanticColors
+    val strings = LocalAppStrings.current
     val dept = summary.department
     val containerColor = if (selected) {
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
     } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
     }
     val borderColor = if (selected) {
         MaterialTheme.colorScheme.primary
@@ -229,35 +240,28 @@ private fun DepartmentOptionTile(
 
     Surface(
         modifier = modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = containerColor,
         border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(11.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                    border = if (selected) null else BorderStroke(1.dp, semantic.cardBorder),
-                ) {
-                    Text(
-                        text = dept.codePrefix,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontFamily = FontFamily.Monospace,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                    )
-                }
                 Text(
-                    text = "${summary.waitingCount} waiting",
+                    text = dept.codePrefix,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = FontFamily.Monospace,
+                    color = if (selected) MaterialTheme.colorScheme.primary else semantic.subtleText,
+                )
+                Text(
+                    text = "${summary.waitingCount} ${strings.waitingShort}",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = if (selected) MaterialTheme.colorScheme.primary else semantic.subtleText,
@@ -265,87 +269,21 @@ private fun DepartmentOptionTile(
             }
 
             Text(
-                text = dept.name,
+                text = strings.departmentName(dept),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurface,
             )
 
             Text(
-                text = buildString {
-                    append(dept.counterName)
-                    append(" • ~")
-                    append(dept.avgConsultMinutes)
-                    append("m/pt")
-                    if (!summary.currentlyCalledCode.isNullOrBlank()) {
-                        append(" • Now: ")
-                        append(summary.currentlyCalledCode)
-                    }
-                },
+                text = "${strings.counterLabel(dept.counterName)} • ${strings.minPerPatientShort(dept.avgConsultMinutes)}",
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = semantic.subtleText,
             )
-        }
-    }
-}
-
-@Composable
-private fun PriorityOptionRow(
-    priority: Priority,
-    subtitle: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val semantic = QueueCareTheme.semanticColors
-    val pColors = semantic.forPriority(priority)
-
-    Surface(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) pColors.container else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
-        border = BorderStroke(
-            width = if (selected) 2.dp else 1.dp,
-            color = if (selected) pColors.border else semantic.cardBorder,
-        ),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = priority.label,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = if (selected) pColors.content else MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (selected) pColors.content.copy(alpha = 0.85f) else semantic.subtleText,
-                )
-            }
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = pColors.container,
-                border = BorderStroke(1.dp, pColors.border),
-            ) {
-                Text(
-                    text = priority.shortCode,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = pColors.content,
-                )
-            }
         }
     }
 }

@@ -1,23 +1,19 @@
 package com.team0.queuecare.ui.patient
 
+import com.team0.queuecare.domain.AppLanguage
 import com.team0.queuecare.domain.Department
 import com.team0.queuecare.domain.EtaCalculator
 import com.team0.queuecare.domain.QueueSnapshot
 import com.team0.queuecare.domain.Token
 import com.team0.queuecare.domain.TokenStatus
+import com.team0.queuecare.i18n.AppStrings
+import com.team0.queuecare.i18n.SpeechLocalizer
 
 internal data class DepartmentWaitSummary(
     val department: Department,
     val waitingCount: Int,
     val currentlyCalledCode: String?,
 )
-
-internal enum class TrackerStep(val label: String) {
-    ISSUED("Issued"),
-    WAITING("Waiting"),
-    CALLED("Called"),
-    DONE("Done"),
-}
 
 internal object PatientHelpers {
 
@@ -33,6 +29,25 @@ internal object PatientHelpers {
                     currentlyCalledCode = called?.code,
                 )
             }
+
+    fun resolveStackedTokens(
+        tokens: List<Token>,
+        myTokenIds: List<String>,
+    ): List<Token> {
+        if (myTokenIds.isEmpty()) return emptyList()
+        val byId = tokens.associateBy { it.id }
+        val userTokens = myTokenIds.mapNotNull { byId[it] }
+        return userTokens.sortedWith(
+            compareBy<Token> {
+                when (it.status) {
+                    TokenStatus.CALLED -> 0
+                    TokenStatus.WAITING -> 1
+                    TokenStatus.SKIPPED -> 2
+                    TokenStatus.DONE -> 3
+                }
+            }.thenBy { myTokenIds.indexOf(it.id) },
+        )
+    }
 
     fun findTokenByLookupCode(tokens: List<Token>, rawQuery: String): Token? {
         val cleaned = rawQuery.trim().removePrefix("#").trim().uppercase()
@@ -68,6 +83,26 @@ internal object PatientHelpers {
         TokenStatus.DONE -> "Completed"
     }
 
+    fun formatEtaText(
+        estimatedWaitMinutes: Int?,
+        status: TokenStatus,
+        queuePosition: Int?,
+        strings: AppStrings,
+    ): String = when (status) {
+        TokenStatus.WAITING -> {
+            when {
+                estimatedWaitMinutes == null -> "--"
+                (estimatedWaitMinutes <= 0) && (queuePosition == 1) -> strings.upNextEtaText
+                estimatedWaitMinutes <= 0 -> strings.lessThanOneMin
+                estimatedWaitMinutes == 1 -> strings.oneMinApprox
+                else -> strings.minsApprox(estimatedWaitMinutes)
+            }
+        }
+        TokenStatus.CALLED -> strings.nowServingEtaText
+        TokenStatus.SKIPPED -> strings.pausedSkippedEtaText
+        TokenStatus.DONE -> strings.completedEtaText
+    }
+
     fun formatPositionText(
         queuePosition: Int?,
         status: TokenStatus,
@@ -78,11 +113,15 @@ internal object PatientHelpers {
         TokenStatus.DONE -> "Done"
     }
 
-    fun activeStepIndex(status: TokenStatus): Int = when (status) {
-        TokenStatus.WAITING -> 1
-        TokenStatus.CALLED -> 2
-        TokenStatus.DONE -> 3
-        TokenStatus.SKIPPED -> 2
+    fun formatPositionText(
+        queuePosition: Int?,
+        status: TokenStatus,
+        strings: AppStrings,
+    ): String = when (status) {
+        TokenStatus.WAITING -> queuePosition?.let { "#$it" } ?: "--"
+        TokenStatus.CALLED -> strings.atCounterPos
+        TokenStatus.SKIPPED -> strings.statusSkipped
+        TokenStatus.DONE -> strings.statusDone
     }
 
     fun buildCallAnnouncementSpeech(token: Token, department: Department?): String {
@@ -94,4 +133,10 @@ internal object PatientHelpers {
         val counter = department?.counterName ?: "the counter"
         return "Token $spacedCode, please proceed to $deptName, $counter."
     }
+
+    fun buildCallAnnouncementSpeech(
+        token: Token,
+        department: Department?,
+        language: AppLanguage,
+    ): String = SpeechLocalizer.formatTokenSpeech(token, department, language)
 }

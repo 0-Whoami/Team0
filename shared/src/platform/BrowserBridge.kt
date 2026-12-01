@@ -9,7 +9,7 @@ expect object BrowserBridge {
     fun postBroadcast(channelName: String, message: String)
     fun subscribeBroadcast(channelName: String, onMessage: (String) -> Unit): () -> Unit
     fun isSpeechSupported(): Boolean
-    fun speakText(text: String)
+    fun speakText(text: String, langTag: String = "en-IN", rate: Float = 0.94f)
     fun stopSpeech()
     fun currentHash(): String
     fun setHash(hash: String)
@@ -18,6 +18,7 @@ expect object BrowserBridge {
     fun isFullscreenSupported(): Boolean
     fun isFullscreen(): Boolean
     fun toggleFullscreen()
+    fun subscribeFullscreenChange(onFullscreenChange: (Boolean) -> Unit): () -> Unit
 }
 
 object TimeFormatters {

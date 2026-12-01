@@ -27,6 +27,7 @@ object QueueEngine {
             is QueueAction.SkipToken -> handleSkipToken(current, action.tokenId, nowEpochMs)
             is QueueAction.RecallToken -> handleRecallToken(current, action.tokenId, nowEpochMs)
             is QueueAction.RequeueToken -> handleRequeueToken(current, action.tokenId, nowEpochMs)
+            is QueueAction.CancelToken -> handleCancelToken(current, action.tokenId, nowEpochMs)
             is QueueAction.AddDepartment -> handleAddDepartment(current, action, nowEpochMs)
             is QueueAction.UpdateDepartment -> handleUpdateDepartment(current, action, nowEpochMs)
             is QueueAction.DeleteDepartment -> handleDeleteDepartment(current, action.departmentId, nowEpochMs)
@@ -279,6 +280,25 @@ object QueueEngine {
                 it
             }
         }
+        val recomputed = EtaCalculator.recomputeAll(current.departments, updatedTokens, nowEpochMs)
+        return ReduceResult(
+            snapshot = current.copy(
+                version = current.version + 1,
+                updatedAtEpochMs = nowEpochMs,
+                tokens = recomputed,
+            ),
+        )
+    }
+
+    private fun handleCancelToken(
+        current: QueueSnapshot,
+        tokenId: String,
+        nowEpochMs: Long,
+    ): ReduceResult {
+        val target = current.tokens.firstOrNull { it.id == tokenId } ?: return ReduceResult(current)
+        if (target.status != TokenStatus.WAITING) return ReduceResult(current)
+
+        val updatedTokens = current.tokens.filterNot { it.id == tokenId }
         val recomputed = EtaCalculator.recomputeAll(current.departments, updatedTokens, nowEpochMs)
         return ReduceResult(
             snapshot = current.copy(

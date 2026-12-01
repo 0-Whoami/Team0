@@ -23,6 +23,31 @@ enum class BoardThemeMode(val label: String) {
     DARK_BOARD("Dark Board"),
 }
 
+enum class AppLanguage(
+    val localeTag: String,
+    val nativeName: String,
+    val shortCode: String,
+) {
+    EN(localeTag = "en-IN", nativeName = "English", shortCode = "EN"),
+    BN(localeTag = "bn-IN", nativeName = "বাংলা", shortCode = "বাং"),
+    HI(localeTag = "hi-IN", nativeName = "हिन्दी", shortCode = "हिं"),
+}
+
+enum class BoardDisplayMode {
+    ALL_DEPARTMENTS,
+    DEPARTMENT_WISE,
+}
+
+data class AppPreferences(
+    val boardThemeMode: BoardThemeMode = BoardThemeMode.CALM_MEDICAL,
+    val staffThemeMode: BoardThemeMode = BoardThemeMode.CALM_MEDICAL,
+    val patientThemeMode: BoardThemeMode = BoardThemeMode.CALM_MEDICAL,
+    val language: AppLanguage = AppLanguage.EN,
+    val ttsEnabled: Boolean = true,
+    val patientTtsEnabled: Boolean = true,
+    val updatedAtEpochMs: Long = 0L,
+)
+
 enum class AppRoute(val hash: String, val label: String) {
     PATIENT("#/patient", "Patient"),
     STAFF("#/staff", "Staff"),
@@ -37,7 +62,7 @@ enum class AppRoute(val hash: String, val label: String) {
                 normalized.startsWith("#/board") -> BOARD
                 normalized.startsWith("#/setup") -> SETUP
                 normalized.startsWith("#/patient") -> PATIENT
-                else -> STAFF
+                else -> PATIENT
             }
         }
     }
@@ -103,6 +128,7 @@ sealed interface QueueAction {
     data class SkipToken(val tokenId: String) : QueueAction
     data class RecallToken(val tokenId: String) : QueueAction
     data class RequeueToken(val tokenId: String) : QueueAction
+    data class CancelToken(val tokenId: String) : QueueAction
 
     data class AddDepartment(
         val name: String,

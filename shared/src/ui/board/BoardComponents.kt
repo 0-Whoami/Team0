@@ -13,10 +13,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -54,11 +58,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.team0.queuecare.domain.BoardThemeMode
+import com.team0.queuecare.domain.BoardDisplayMode
 import com.team0.queuecare.domain.CallAnnouncement
 import com.team0.queuecare.domain.Department
 import com.team0.queuecare.domain.Priority
 import com.team0.queuecare.domain.Token
+import com.team0.queuecare.i18n.LocalAppStrings
 import com.team0.queuecare.platform.TimeFormatters
 import com.team0.queuecare.theme.QueueCareTheme
 import com.team0.queuecare.ui.components.PriorityBadge
@@ -66,140 +71,235 @@ import com.team0.queuecare.ui.components.TokenCodeText
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BoardHeaderBar(
     clockText: String,
     activeDeptCount: Int,
     totalWaitingCount: Int,
     simulationEnabled: Boolean,
-    themeMode: BoardThemeMode,
-    ttsEnabled: Boolean,
+    boardMode: BoardDisplayMode,
+    selectedDepartmentLabel: String?,
+    onSelectBoardMode: (BoardDisplayMode) -> Unit,
+    ttsEnabledInSetup: Boolean,
     ttsSupported: Boolean,
     audioUnlocked: Boolean,
     hasLastAnnouncement: Boolean,
     isFullscreen: Boolean,
     fullscreenSupported: Boolean,
-    onSelectTheme: (BoardThemeMode) -> Unit,
-    onToggleTts: () -> Unit,
+    onUnlockAudio: () -> Unit,
     onReplayAnnouncement: () -> Unit,
     onToggleFullscreen: () -> Unit,
 ) {
     val semantic = QueueCareTheme.semanticColors
+    val strings = LocalAppStrings.current
     Surface(
         color = semantic.boardSurfaceElevated,
         tonalElevation = 2.dp,
         border = BorderStroke(1.dp, semantic.cardBorder),
     ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isWideBoardBar = maxWidth >= 880.dp
+
+            val titleBlock: @Composable (Modifier) -> Unit = { titleMod ->
+                Row(
+                    modifier = titleMod,
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    LivePulseDot(
+                        color = if (simulationEnabled) MaterialTheme.colorScheme.tertiary else semantic.called.border,
+                    )
+                    Column {
+                        Text(
+                            text = strings.boardHeaderTitle,
+                            style = if (isWideBoardBar) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.5.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = buildString {
+                                if (selectedDepartmentLabel != null) {
+                                    append(selectedDepartmentLabel)
+                                    append(" • ")
+                                }
+                                append(strings.boardHeaderSubtitle(activeDeptCount, totalWaitingCount))
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = semantic.subtleText,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+
+            val clockPill: @Composable () -> Unit = {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+                ) {
+                    Text(
+                        text = clockText,
+                        modifier = Modifier.padding(horizontal = if (isWideBoardBar) 14.dp else 10.dp, vertical = 6.dp),
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = if (isWideBoardBar) 19.sp else 14.sp,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+
+            val controlButtons: @Composable () -> Unit = {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    // Mode Switcher: All Departments vs Department-Wise
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, semantic.cardBorder),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            val modes = listOf(
+                                BoardDisplayMode.ALL_DEPARTMENTS to strings.boardModeAllDepts,
+                                BoardDisplayMode.DEPARTMENT_WISE to strings.boardModeDeptWise,
+                            )
+                            modes.forEach { (mode, label) ->
+                                val selected = boardMode == mode
+                                Surface(
+                                    modifier = Modifier.clickable { onSelectBoardMode(mode) },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (ttsSupported) {
+                        if (ttsEnabledInSetup && !audioUnlocked) {
+                            FilledTonalButton(
+                                onClick = onUnlockAudio,
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = semantic.callAlertBannerBg,
+                                    contentColor = semantic.callAlertBannerFg,
+                                ),
+                            ) {
+                                Text(strings.tapEnableAudio, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                        } else if (ttsEnabledInSetup && hasLastAnnouncement) {
+                            OutlinedButton(onClick = onReplayAnnouncement) {
+                                Text(strings.replayAudio, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+
+                    if (fullscreenSupported) {
+                        OutlinedButton(onClick = onToggleFullscreen) {
+                            Text(
+                                text = strings.tvFullscreen,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isFullscreen || isWideBoardBar) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    titleBlock(if (isFullscreen) Modifier.weight(1f) else Modifier)
+                    if (!isFullscreen) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        controlButtons()
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                    clockPill()
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        titleBlock(Modifier.weight(1f))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        clockPill()
+                    }
+                    controlButtons()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DepartmentSelectorBar(
+    departments: List<Department>,
+    selectedDepartmentId: String?,
+    waitingCountByDept: Map<String, Int>,
+    onSelectDepartment: (String) -> Unit,
+) {
+    val semantic = QueueCareTheme.semanticColors
+    val strings = LocalAppStrings.current
+    Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+        border = BorderStroke(1.dp, semantic.cardBorder.copy(alpha = 0.6f)),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 18.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Live pulse indicator + Title
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                LivePulseDot(
-                    color = if (simulationEnabled) MaterialTheme.colorScheme.tertiary else semantic.called.border,
-                )
-                Column {
-                    Text(
-                        text = "GOVT. HOSPITAL OPD — LIVE TOKEN BOARD",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.8.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "$activeDeptCount Active OPDs • $totalWaitingCount Patients Waiting",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = semantic.subtleText,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            // Theme preset pills
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                BoardThemeMode.entries.forEach { mode ->
-                    FilterChip(
-                        selected = themeMode == mode,
-                        onClick = { onSelectTheme(mode) },
-                        label = {
-                            Text(
-                                text = mode.label,
-                                fontSize = 12.sp,
-                                fontWeight = if (themeMode == mode) FontWeight.Bold else FontWeight.Medium,
-                            )
-                        },
-                    )
-                }
-            }
-
-            // TTS controls
-            if (ttsSupported) {
-                FilledTonalButton(
-                    onClick = onToggleTts,
-                    colors = if (ttsEnabled && audioUnlocked) {
-                        ButtonDefaults.filledTonalButtonColors(
-                            containerColor = semantic.called.container,
-                            contentColor = semantic.called.content,
+            Text(
+                text = strings.boardSelectDeptLabel,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = semantic.subtleText,
+            )
+            departments.forEach { dept ->
+                val waiting = waitingCountByDept[dept.id] ?: 0
+                val selected = dept.id == selectedDepartmentId
+                FilterChip(
+                    selected = selected,
+                    onClick = { onSelectDepartment(dept.id) },
+                    label = {
+                        Text(
+                            text = "${strings.departmentName(dept)} ($waiting)",
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 13.sp,
                         )
-                    } else if (ttsEnabled) {
-                        ButtonDefaults.filledTonalButtonColors(
-                            containerColor = semantic.callAlertBannerBg,
-                            contentColor = semantic.callAlertBannerFg,
-                        )
-                    } else {
-                        ButtonDefaults.filledTonalButtonColors()
                     },
-                ) {
-                    val label = when {
-                        !ttsEnabled -> "Voice: OFF"
-                        !audioUnlocked -> "Enable Voice Audio"
-                        else -> "Voice: ON"
-                    }
-                    Text(label, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                }
-
-                if (hasLastAnnouncement) {
-                    OutlinedButton(onClick = onReplayAnnouncement) {
-                        Text("Announce Again", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-
-            if (fullscreenSupported) {
-                OutlinedButton(onClick = onToggleFullscreen) {
-                    Text(
-                        text = if (isFullscreen) "Exit Fullscreen" else "TV Fullscreen",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.weight(1f, fill = false))
-
-            // Large tabular digital clock for 10ft visibility
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
-            ) {
-                Text(
-                    text = clockText,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 20.sp,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
         }
@@ -233,6 +333,7 @@ internal fun FlashingCallAlertBanner(
     isFlashing: Boolean,
 ) {
     val semantic = QueueCareTheme.semanticColors
+    val strings = LocalAppStrings.current
     AnimatedVisibility(
         visible = isFlashing && announcement != null,
         enter = fadeIn() + expandVertically(),
@@ -262,53 +363,111 @@ internal fun FlashingCallAlertBanner(
             border = BorderStroke(3.dp, if (isEmergency) semantic.emergency.border else MaterialTheme.colorScheme.primary),
             shadowElevation = 6.dp,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Surface(
-                        color = fgColor,
-                        shape = RoundedCornerShape(8.dp),
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val isCompactBanner = maxWidth < 640.dp
+                if (isCompactBanner) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            text = if (announcement.isRecall) "RECALL ALERT" else "NOW CALLING",
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            color = animatedBg,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 15.sp,
-                            letterSpacing = 1.sp,
-                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Surface(
+                                color = fgColor,
+                                shape = RoundedCornerShape(8.dp),
+                            ) {
+                                Text(
+                                    text = if (announcement.isRecall) strings.recallAlertBadge else strings.nowCallingBadge,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    color = animatedBg,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 12.sp,
+                                    letterSpacing = 0.6.sp,
+                                )
+                            }
+                            PriorityBadge(priority = announcement.priority)
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            TokenCodeText(
+                                code = announcement.tokenCode,
+                                fontSize = 30.sp,
+                                color = fgColor,
+                            )
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = strings.departmentName(announcement.departmentId, announcement.departmentName),
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = fgColor,
+                                )
+                                Text(
+                                    text = strings.proceedToCounter(strings.counterLabel(announcement.counterName)),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = fgColor.copy(alpha = 0.9f),
+                                )
+                            }
+                        }
                     }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            Surface(
+                                color = fgColor,
+                                shape = RoundedCornerShape(8.dp),
+                            ) {
+                                Text(
+                                    text = if (announcement.isRecall) strings.recallAlertBadge else strings.nowCallingBadge,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    color = animatedBg,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 15.sp,
+                                    letterSpacing = 0.8.sp,
+                                )
+                            }
 
-                    TokenCodeText(
-                        code = announcement.tokenCode,
-                        fontSize = 44.sp,
-                        color = fgColor,
-                    )
+                            TokenCodeText(
+                                code = announcement.tokenCode,
+                                fontSize = 44.sp,
+                                color = fgColor,
+                            )
 
-                    PriorityBadge(priority = announcement.priority)
-                }
+                            PriorityBadge(priority = announcement.priority)
+                        }
 
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = announcement.departmentName,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = fgColor,
-                    )
-                    Text(
-                        text = "PROCEED TO ${announcement.counterName.uppercase()}",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = fgColor.copy(alpha = 0.9f),
-                    )
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = strings.departmentName(announcement.departmentId, announcement.departmentName),
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = fgColor,
+                            )
+                            Text(
+                                text = strings.proceedToCounter(strings.counterLabel(announcement.counterName)),
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = fgColor.copy(alpha = 0.9f),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -326,6 +485,7 @@ internal fun NowServingDepartmentCard(
     modifier: Modifier = Modifier,
 ) {
     val semantic = QueueCareTheme.semanticColors
+    val strings = LocalAppStrings.current
     val transition = rememberInfiniteTransition(label = "card_flash_${department.id}")
     val flashAlpha by transition.animateFloat(
         initialValue = 1f,
@@ -364,7 +524,6 @@ internal fun NowServingDepartmentCard(
                 .padding(18.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Top Row: Department Name + Counter Pill
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -372,16 +531,16 @@ internal fun NowServingDepartmentCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = department.name.uppercase(),
+                        text = strings.departmentName(department).uppercase(),
                         fontSize = 17.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.6.sp,
+                        letterSpacing = 0.5.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "$waitingCount waiting • ~${department.avgConsultMinutes}m/patient",
+                        text = "$waitingCount ${strings.waitingShort} • ${strings.minPerPatientShort(department.avgConsultMinutes)}",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = semantic.subtleText,
@@ -395,9 +554,9 @@ internal fun NowServingDepartmentCard(
                     color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
                     Text(
-                        text = department.counterName.uppercase(),
+                        text = strings.counterLabel(department.counterName).uppercase(),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
@@ -406,7 +565,6 @@ internal fun NowServingDepartmentCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Center: Oversized 10-ft readable Token Number
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -429,7 +587,7 @@ internal fun NowServingDepartmentCard(
                         PriorityBadge(priority = calledToken.priority)
                         val calledAt = calledToken.calledAtEpochMs ?: nowEpochMs
                         Text(
-                            text = "Elapsed ${TimeFormatters.formatElapsedMinSec(calledAt, nowEpochMs)}",
+                            text = "${strings.elapsedLabel} ${TimeFormatters.formatElapsedMinSec(calledAt, nowEpochMs)}",
                             fontFamily = FontFamily.Monospace,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
@@ -445,7 +603,7 @@ internal fun NowServingDepartmentCard(
                         color = semantic.subtleText.copy(alpha = 0.5f),
                     )
                     Text(
-                        text = if (waitingCount > 0) "READY FOR NEXT" else "NO QUEUE",
+                        text = if (waitingCount > 0) strings.readyForNext else strings.noQueue,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = semantic.subtleText,
@@ -453,7 +611,6 @@ internal fun NowServingDepartmentCard(
                 }
             }
 
-            // Bottom subtle patient label if present
             if (calledToken != null && calledToken.patientLabel.isNotBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
@@ -472,11 +629,14 @@ internal fun NowServingDepartmentCard(
 @Composable
 internal fun AutoScrollingUpcomingPanel(
     upcomingItems: List<BoardUpcomingItem>,
+    emptyMessage: String,
     autoScrollEnabled: Boolean,
+    showControls: Boolean = true,
     onToggleAutoScroll: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val semantic = QueueCareTheme.semanticColors
+    val strings = LocalAppStrings.current
     val listState = rememberLazyListState()
 
     LaunchedEffect(autoScrollEnabled, upcomingItems.size) {
@@ -513,32 +673,35 @@ internal fun AutoScrollingUpcomingPanel(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "UPCOMING QUEUE",
+                        text = strings.upcomingQueueHeading,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.8.sp,
+                        letterSpacing = 0.6.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "${upcomingItems.size} waiting • sorted by priority & ETA",
+                        text = strings.upcomingQueueSub(upcomingItems.size),
                         fontSize = 13.sp,
                         color = semantic.subtleText,
                     )
                 }
 
-                FilterChip(
-                    selected = autoScrollEnabled,
-                    onClick = onToggleAutoScroll,
-                    label = {
-                        Text(
-                            text = if (autoScrollEnabled) "Auto-Scroll: ON" else "Auto-Scroll: PAUSED",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    },
-                )
+                if (showControls) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    FilterChip(
+                        selected = autoScrollEnabled,
+                        onClick = onToggleAutoScroll,
+                        label = {
+                            Text(
+                                text = if (autoScrollEnabled) strings.autoScrollOn else strings.autoScrollPaused,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        },
+                    )
+                }
             }
 
             HorizontalDivider(color = semantic.cardBorder)
@@ -549,7 +712,7 @@ internal fun AutoScrollingUpcomingPanel(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "No patients currently waiting.\nUse Patient View or Seed Crowd to add tokens.",
+                        text = emptyMessage,
                         color = semantic.subtleText,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Medium,
@@ -577,9 +740,14 @@ internal fun AutoScrollingUpcomingPanel(
 @Composable
 private fun UpcomingTokenRow(item: BoardUpcomingItem) {
     val semantic = QueueCareTheme.semanticColors
+    val strings = LocalAppStrings.current
     val token = item.token
     val isEmergency = token.priority == Priority.EMERGENCY
-    val rowBg = if (isEmergency) semantic.emergency.container.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    val rowBg = if (isEmergency) {
+        semantic.emergency.container.copy(alpha = 0.45f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    }
     val rowBorder = if (isEmergency) semantic.emergency.border else semantic.cardBorder
 
     Surface(
@@ -607,7 +775,7 @@ private fun UpcomingTokenRow(item: BoardUpcomingItem) {
                 )
                 Column {
                     Text(
-                        text = "${item.departmentName} • ${item.counterName}",
+                        text = "${strings.departmentName(item.departmentId, item.departmentName)} • ${strings.counterLabel(item.counterName)}",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -639,7 +807,7 @@ private fun UpcomingTokenRow(item: BoardUpcomingItem) {
                 Text(
                     text = when (eta) {
                         null -> "--"
-                        0 -> "NEXT"
+                        0 -> strings.nextBadge
                         else -> "~${eta}m"
                     },
                     fontSize = 20.sp,
@@ -647,12 +815,151 @@ private fun UpcomingTokenRow(item: BoardUpcomingItem) {
                     color = if (eta == 0) semantic.called.content else MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                    text = "Pos #${token.queuePosition ?: "-"}",
+                    text = strings.posPrefix(token.queuePosition ?: 0),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = semantic.subtleText,
                 )
             }
+        }
+    }
+}
+
+@Composable
+internal fun DepartmentMetricStrip(
+    waitingCount: Int,
+    avgConsultMinutes: Int,
+    skippedCount: Int,
+    doneCount: Int,
+    modifier: Modifier = Modifier,
+) {
+    val semantic = QueueCareTheme.semanticColors
+    val strings = LocalAppStrings.current
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val isCompactGrid = maxWidth < 520.dp
+        if (isCompactGrid) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BoardStatTile(
+                        label = strings.deptStatsWaiting,
+                        value = waitingCount.toString(),
+                        accentColor = semantic.waiting.content,
+                        containerColor = semantic.waiting.container.copy(alpha = 0.55f),
+                        borderColor = semantic.waiting.border,
+                        modifier = Modifier.weight(1f),
+                    )
+                    BoardStatTile(
+                        label = strings.deptStatsConsult,
+                        value = "${avgConsultMinutes}m",
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BoardStatTile(
+                        label = strings.deptStatsSkipped,
+                        value = skippedCount.toString(),
+                        accentColor = semantic.skipped.content,
+                        containerColor = semantic.skipped.container.copy(alpha = 0.5f),
+                        borderColor = semantic.skipped.border,
+                        modifier = Modifier.weight(1f),
+                    )
+                    BoardStatTile(
+                        label = strings.deptStatsServed,
+                        value = doneCount.toString(),
+                        accentColor = semantic.done.content,
+                        containerColor = semantic.done.container.copy(alpha = 0.6f),
+                        borderColor = semantic.done.border,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                BoardStatTile(
+                    label = strings.deptStatsWaiting,
+                    value = waitingCount.toString(),
+                    accentColor = semantic.waiting.content,
+                    containerColor = semantic.waiting.container.copy(alpha = 0.55f),
+                    borderColor = semantic.waiting.border,
+                    modifier = Modifier.weight(1f),
+                )
+                BoardStatTile(
+                    label = strings.deptStatsConsult,
+                    value = "${avgConsultMinutes}m",
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                    modifier = Modifier.weight(1f),
+                )
+                BoardStatTile(
+                    label = strings.deptStatsSkipped,
+                    value = skippedCount.toString(),
+                    accentColor = semantic.skipped.content,
+                    containerColor = semantic.skipped.container.copy(alpha = 0.5f),
+                    borderColor = semantic.skipped.border,
+                    modifier = Modifier.weight(1f),
+                )
+                BoardStatTile(
+                    label = strings.deptStatsServed,
+                    value = doneCount.toString(),
+                    accentColor = semantic.done.content,
+                    containerColor = semantic.done.container.copy(alpha = 0.6f),
+                    borderColor = semantic.done.border,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoardStatTile(
+    label: String,
+    value: String,
+    accentColor: Color,
+    containerColor: Color,
+    borderColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+                color = accentColor.copy(alpha = 0.85f),
+            )
+            Text(
+                text = value,
+                fontSize = 24.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.ExtraBold,
+                color = accentColor,
+            )
         }
     }
 }
