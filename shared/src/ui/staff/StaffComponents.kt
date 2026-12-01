@@ -1,0 +1,1168 @@
+package com.team0.queuecare.ui.staff
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.team0.queuecare.domain.Department
+import com.team0.queuecare.domain.EtaCalculator
+import com.team0.queuecare.domain.Priority
+import com.team0.queuecare.domain.Token
+import com.team0.queuecare.domain.TokenStatus
+import com.team0.queuecare.platform.BrowserBridge
+import com.team0.queuecare.platform.TimeFormatters
+import com.team0.queuecare.theme.QueueCareTheme
+import com.team0.queuecare.ui.components.PillBadge
+import com.team0.queuecare.ui.components.PriorityBadge
+import com.team0.queuecare.ui.components.StatusBadge
+import com.team0.queuecare.ui.components.TokenCodeText
+
+enum class SecondaryQueueTab {
+    SKIPPED,
+    DONE,
+}
+
+@Composable
+fun DepartmentRail(
+    departments: List<Department>,
+    tokens: List<Token>,
+    selectedDepartmentId: String,
+    onSelectDepartment: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val totalWaiting = tokens.count { it.status == TokenStatus.WAITING }
+    val totalDone = tokens.count { it.status == TokenStatus.DONE }
+    val activeCounters = departments.count { it.isActive }
+    val semantic = QueueCareTheme.semanticColors
+
+    Surface(
+        modifier = modifier.fillMaxHeight(),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        border = BorderStroke(1.dp, semantic.cardBorder.copy(alpha = 0.7f)),
+        shape = RoundedCornerShape(14.dp),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "OPD DEPARTMENTS",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.8.sp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    MiniStatChip(
+                        label = "Active",
+                        value = "$activeCounters/${departments.size}",
+                        modifier = Modifier.weight(1f),
+                    )
+                    MiniStatChip(
+                        label = "Waiting",
+                        value = "$totalWaiting",
+                        modifier = Modifier.weight(1f),
+                    )
+                    MiniStatChip(
+                        label = "Served",
+                        value = "$totalDone",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            HorizontalDivider(color = semantic.cardBorder.copy(alpha = 0.6f))
+
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(departments.size) { index ->
+                    val dept = departments[index]
+                    val called = EtaCalculator.currentlyCalledForDepartment(tokens, dept.id)
+                    val waitingCount = EtaCalculator.orderedWaitingForDepartment(tokens, dept.id).size
+                    val skippedCount = EtaCalculator.skippedForDepartment(tokens, dept.id).size
+                    val isSelected = dept.id == selectedDepartmentId
+
+                    DepartmentRailItem(
+                        index = index,
+                        department = dept,
+                        calledToken = called,
+                        waitingCount = waitingCount,
+                        skippedCount = skippedCount,
+                        isSelected = isSelected,
+                        onClick = { onSelectDepartment(dept.id) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniStatChip(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, QueueCareTheme.semanticColors.cardBorder.copy(alpha = 0.6f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = QueueCareTheme.semanticColors.subtleText,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DepartmentRailItem(
+    index: Int,
+    department: Department,
+    calledToken: Token?,
+    waitingCount: Int,
+    skippedCount: Int,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    val semantic = QueueCareTheme.semanticColors
+    val containerColor = if (isSelected) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val borderColor = if (isSelected) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        semantic.cardBorder.copy(alpha = 0.7f)
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
+        border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (index < 9) {
+                    KeycapBadge(
+                        text = "${index + 1}",
+                        highlighted = isSelected,
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = department.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "${department.counterName} · ~${department.avgConsultMinutes}m/pt",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = semantic.subtleText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (!department.isActive) {
+                    PillBadge(
+                        text = "PAUSED",
+                        colors = semantic.skipped,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                if (calledToken != null) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = semantic.called.container,
+                        border = BorderStroke(1.dp, semantic.called.border),
+                    ) {
+                        Text(
+                            text = "NOW ${calledToken.code}",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 11.sp,
+                            color = semantic.called.content,
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "Counter idle",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = semantic.subtleText,
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (skippedCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = semantic.skipped.container,
+                        ) {
+                            Text(
+                                text = "$skippedCount skip",
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = semantic.skipped.content,
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (waitingCount > 0) semantic.waiting.container else MaterialTheme.colorScheme.surfaceVariant,
+                    ) {
+                        Text(
+                            text = "$waitingCount wait",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (waitingCount > 0) semantic.waiting.content else semantic.subtleText,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DepartmentCompactStrip(
+    departments: List<Department>,
+    tokens: List<Token>,
+    selectedDepartmentId: String,
+    onSelectDepartment: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val semantic = QueueCareTheme.semanticColors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        departments.forEachIndexed { index, dept ->
+            val waitingCount = EtaCalculator.orderedWaitingForDepartment(tokens, dept.id).size
+            val called = EtaCalculator.currentlyCalledForDepartment(tokens, dept.id)
+            val isSelected = dept.id == selectedDepartmentId
+            Surface(
+                modifier = Modifier.clickable { onSelectDepartment(dept.id) },
+                shape = RoundedCornerShape(10.dp),
+                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    width = if (isSelected) 2.dp else 1.dp,
+                    color = if (isSelected) MaterialTheme.colorScheme.primary else semantic.cardBorder,
+                ),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (index < 9) {
+                        KeycapBadge(text = "${index + 1}", highlighted = isSelected)
+                    }
+                    Column {
+                        Text(
+                            text = dept.name,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "${called?.code ?: "Idle"} · $waitingCount waiting",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = semantic.subtleText,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun WorkspaceHeader(
+    department: Department,
+    nowEpochMs: Long,
+    canClearQueue: Boolean,
+    onOpenQuickIssue: () -> Unit,
+    onRequestClearQueue: () -> Unit,
+    onOpenShortcuts: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val semantic = QueueCareTheme.semanticColors
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, semantic.cardBorder.copy(alpha = 0.7f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = department.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Text(
+                            text = department.codePrefix,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    if (!department.isActive) {
+                        PillBadge(text = "PAUSED", colors = semantic.skipped)
+                    }
+                }
+                Text(
+                    text = "${department.counterName} · Avg consult ~${department.avgConsultMinutes} min · Clock ${BrowserBridge.formatClockTime(nowEpochMs)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = semantic.subtleText,
+                )
+            }
+
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(onClick = onOpenQuickIssue) {
+                    Text("+ Walk-in / Emergency")
+                }
+
+                OutlinedButton(
+                    onClick = onRequestClearQueue,
+                    enabled = canClearQueue,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text("Clear Queue")
+                }
+
+                FilledTonalButton(onClick = onOpenShortcuts) {
+                    KeycapBadge(text = "?", highlighted = false)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Shortcuts")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun NowServingCard(
+    department: Department,
+    calledToken: Token?,
+    nextWaitingToken: Token?,
+    nowEpochMs: Long,
+    onCallNext: () -> Unit,
+    onMarkDone: (String) -> Unit,
+    onRecall: (String) -> Unit,
+    onRequestSkip: (Token) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val semantic = QueueCareTheme.semanticColors
+    val isServing = calledToken != null
+    val cardBorder = if (isServing) semantic.called.border else semantic.cardBorder
+    val cardBg = if (isServing) semantic.called.container.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surface
+
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        border = BorderStroke(if (isServing) 2.dp else 1.dp, cardBorder),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "NOW SERVING · ${department.counterName.uppercase()}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.6.sp,
+                        color = if (isServing) semantic.called.content else semantic.subtleText,
+                    )
+                    if (calledToken != null) {
+                        StatusBadge(status = calledToken.status)
+                        PriorityBadge(priority = calledToken.priority)
+                        if (calledToken.recallCount > 0) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = semantic.callAlertBannerBg,
+                            ) {
+                                Text(
+                                    text = "RECALLED ×${calledToken.recallCount}",
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = semantic.callAlertBannerFg,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (nextWaitingToken != null) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = semantic.waiting.container,
+                        border = BorderStroke(1.dp, semantic.waiting.border),
+                    ) {
+                        Text(
+                            text = "Up Next: ${nextWaitingToken.code} (${nextWaitingToken.priority.shortCode})",
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = semantic.waiting.content,
+                        )
+                    }
+                }
+            }
+
+            if (calledToken != null) {
+                val calledAt = calledToken.calledAtEpochMs ?: calledToken.createdAtEpochMs
+                val elapsedFormatted = TimeFormatters.formatElapsedMinSec(calledAt, nowEpochMs)
+                val elapsedMinutes = ((nowEpochMs - calledAt).coerceAtLeast(0L) / 60_000L).toInt()
+                val isOvertime = elapsedMinutes >= department.avgConsultMinutes
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TokenCodeText(
+                            code = calledToken.code,
+                            fontSize = 46.sp,
+                            color = semantic.called.content,
+                        )
+                        Text(
+                            text = calledToken.patientLabel.ifBlank { "Walk-in Patient" },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isOvertime) semantic.skipped.container else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isOvertime) semantic.skipped.border else semantic.cardBorder,
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.End,
+                        ) {
+                            Text(
+                                text = "CONSULT ELAPSED",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isOvertime) semantic.skipped.content else semantic.subtleText,
+                            )
+                            Text(
+                                text = elapsedFormatted,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 26.sp,
+                                color = if (isOvertime) semantic.skipped.content else MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Target ~${department.avgConsultMinutes}:00 min",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isOvertime) semantic.skipped.content else semantic.subtleText,
+                            )
+                        }
+                    }
+                }
+            } else {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "No token currently called at ${department.counterName}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = if (nextWaitingToken != null) {
+                                "Press N or click Call Next to summon ${nextWaitingToken.code} (${nextWaitingToken.patientLabel.ifBlank { "Walk-in Patient" }})."
+                            } else {
+                                "Waiting queue is currently empty for ${department.name}."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = semantic.subtleText,
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(color = semantic.cardBorder.copy(alpha = 0.5f))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = onCallNext,
+                    enabled = nextWaitingToken != null && department.isActive,
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                ) {
+                    KeycapBadge(text = "N", highlighted = true, onDarkBackground = true)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = when {
+                            nextWaitingToken == null -> "Queue Empty"
+                            calledToken != null -> "Done & Call ${nextWaitingToken.code}"
+                            else -> "Call Next (${nextWaitingToken.code})"
+                        },
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+
+                FilledTonalButton(
+                    onClick = { calledToken?.let { onMarkDone(it.id) } },
+                    enabled = calledToken != null,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = semantic.called.container,
+                        contentColor = semantic.called.content,
+                    ),
+                ) {
+                    KeycapBadge(text = "D", highlighted = false)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Mark Done", fontWeight = FontWeight.Bold)
+                }
+
+                OutlinedButton(
+                    onClick = { calledToken?.let { onRecall(it.id) } },
+                    enabled = calledToken != null,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    KeycapBadge(text = "R", highlighted = false)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Recall", fontWeight = FontWeight.SemiBold)
+                }
+
+                OutlinedButton(
+                    onClick = { calledToken?.let { onRequestSkip(it) } },
+                    enabled = calledToken != null,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = semantic.skipped.content,
+                    ),
+                    border = BorderStroke(
+                        1.dp,
+                        if (calledToken != null) semantic.skipped.border else semantic.cardBorder.copy(alpha = 0.5f),
+                    ),
+                ) {
+                    KeycapBadge(text = "S", highlighted = false)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Skip", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun WaitingQueuePanel(
+    waitingTokens: List<Token>,
+    searchQuery: String,
+    nowEpochMs: Long,
+    onSearchQueryChange: (String) -> Unit,
+    onSearchFocusChanged: (Boolean) -> Unit,
+    onRequestSkipToken: (Token) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val semantic = QueueCareTheme.semanticColors
+    val filtered = if (searchQuery.isBlank()) {
+        waitingTokens
+    } else {
+        val q = searchQuery.trim().lowercase()
+        waitingTokens.filter {
+            it.code.lowercase().contains(q) || it.patientLabel.lowercase().contains(q)
+        }
+    }
+
+    val emgCount = waitingTokens.count { it.priority == Priority.EMERGENCY }
+    val eldCount = waitingTokens.count { it.priority == Priority.ELDERLY }
+    val nrmCount = waitingTokens.count { it.priority == Priority.NORMAL }
+
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, semantic.cardBorder.copy(alpha = 0.7f)),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column {
+                        Text(
+                            text = "Waiting Queue (${waitingTokens.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "Ordered by Emergency > Elderly > Normal, then FIFO",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = semantic.subtleText,
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (emgCount > 0) {
+                            PillBadge(text = "EMG $emgCount", colors = semantic.emergency)
+                        }
+                        if (eldCount > 0) {
+                            PillBadge(text = "ELD $eldCount", colors = semantic.elderly)
+                        }
+                        if (nrmCount > 0) {
+                            PillBadge(text = "NRM $nrmCount", colors = semantic.normal)
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { onSearchFocusChanged(it.isFocused) },
+                    placeholder = { Text("Filter waiting queue by token code or patient name...") },
+                    singleLine = true,
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            TextButton(onClick = { onSearchQueryChange("") }) {
+                                Text("Clear")
+                            }
+                        }
+                    },
+                )
+            }
+
+            HorizontalDivider(color = semantic.cardBorder.copy(alpha = 0.6f))
+
+            if (filtered.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (waitingTokens.isEmpty()) {
+                            "No patients waiting in this department."
+                        } else {
+                            "No waiting tokens match \"$searchQuery\"."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = semantic.subtleText,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(filtered, key = { it.id }) { token ->
+                        WaitingTokenRow(
+                            token = token,
+                            nowEpochMs = nowEpochMs,
+                            onRequestSkip = { onRequestSkipToken(token) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WaitingTokenRow(
+    token: Token,
+    nowEpochMs: Long,
+    onRequestSkip: () -> Unit,
+) {
+    val semantic = QueueCareTheme.semanticColors
+    val waitedMinutes = ((nowEpochMs - token.createdAtEpochMs).coerceAtLeast(0L) / 60_000L).toInt()
+    val priorityColors = semantic.forPriority(token.priority)
+    val isEmergency = token.priority == Priority.EMERGENCY
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = if (isEmergency) priorityColors.container.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        border = BorderStroke(
+            width = if (isEmergency) 1.5.dp else 1.dp,
+            color = if (isEmergency) priorityColors.border else semantic.cardBorder.copy(alpha = 0.65f),
+        ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, semantic.cardBorder),
+            ) {
+                Text(
+                    text = "#${token.queuePosition ?: "-"}",
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 13.sp,
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TokenCodeText(code = token.code, fontSize = 18.sp)
+                    PriorityBadge(priority = token.priority, compact = true)
+                }
+                Text(
+                    text = "${token.patientLabel.ifBlank { "Walk-in Patient" }} · Checked in ${waitedMinutes}m ago",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = semantic.subtleText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = semantic.waiting.container,
+            ) {
+                val etaText = token.estimatedWaitMinutes?.let {
+                    if (it == 0) "Up Next" else "~${it}m"
+                } ?: "-"
+                Text(
+                    text = etaText,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = semantic.waiting.content,
+                )
+            }
+
+            TextButton(
+                onClick = onRequestSkip,
+                colors = ButtonDefaults.textButtonColors(contentColor = semantic.skipped.content),
+            ) {
+                Text("Skip", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+fun SkippedAndDonePanel(
+    skippedTokens: List<Token>,
+    doneTokens: List<Token>,
+    selectedTab: SecondaryQueueTab,
+    onSelectTab: (SecondaryQueueTab) -> Unit,
+    onRequeueToken: (String) -> Unit,
+    onRecallToken: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val semantic = QueueCareTheme.semanticColors
+
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, semantic.cardBorder.copy(alpha = 0.7f)),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SecondaryTabButton(
+                    title = "Skipped (${skippedTokens.size})",
+                    selected = selectedTab == SecondaryQueueTab.SKIPPED,
+                    accentColor = semantic.skipped.content,
+                    accentContainer = semantic.skipped.container,
+                    onClick = { onSelectTab(SecondaryQueueTab.SKIPPED) },
+                    modifier = Modifier.weight(1f),
+                )
+                SecondaryTabButton(
+                    title = "Completed (${doneTokens.size})",
+                    selected = selectedTab == SecondaryQueueTab.DONE,
+                    accentColor = semantic.done.content,
+                    accentContainer = semantic.done.container,
+                    onClick = { onSelectTab(SecondaryQueueTab.DONE) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            HorizontalDivider(color = semantic.cardBorder.copy(alpha = 0.6f))
+
+            when (selectedTab) {
+                SecondaryQueueTab.SKIPPED -> {
+                    if (skippedTokens.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "No skipped tokens in this department.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = semantic.subtleText,
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(skippedTokens, key = { it.id }) { token ->
+                                SkippedTokenRow(
+                                    token = token,
+                                    onRequeue = { onRequeueToken(token.id) },
+                                    onRecall = { onRecallToken(token.id) },
+                                )
+                            }
+                        }
+                    }
+                }
+                SecondaryQueueTab.DONE -> {
+                    if (doneTokens.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "No completed consultations yet.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = semantic.subtleText,
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(doneTokens, key = { it.id }) { token ->
+                                DoneTokenRow(token = token)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SecondaryTabButton(
+    title: String,
+    selected: Boolean,
+    accentColor: Color,
+    accentContainer: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .height(38.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(9.dp),
+        color = if (selected) accentContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) accentColor.copy(alpha = 0.6f) else QueueCareTheme.semanticColors.cardBorder.copy(alpha = 0.5f),
+        ),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) accentColor else QueueCareTheme.semanticColors.subtleText,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SkippedTokenRow(
+    token: Token,
+    onRequeue: () -> Unit,
+    onRecall: () -> Unit,
+) {
+    val semantic = QueueCareTheme.semanticColors
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = semantic.skipped.container.copy(alpha = 0.25f),
+        border = BorderStroke(1.dp, semantic.skipped.border.copy(alpha = 0.7f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TokenCodeText(code = token.code, fontSize = 18.sp)
+                        PriorityBadge(priority = token.priority, compact = true)
+                    }
+                    Text(
+                        text = token.patientLabel.ifBlank { "Walk-in Patient" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = semantic.subtleText,
+                    )
+                }
+                StatusBadge(status = TokenStatus.SKIPPED)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(
+                    onClick = onRequeue,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                    Text("Re-Queue", fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = onRecall,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                    Text("Recall Now", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DoneTokenRow(token: Token) {
+    val semantic = QueueCareTheme.semanticColors
+    val consultDurationLabel = if (token.calledAtEpochMs != null && token.completedAtEpochMs != null) {
+        "Consult ${TimeFormatters.formatElapsedMinSec(token.calledAtEpochMs, token.completedAtEpochMs)}"
+    } else {
+        "Completed"
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = semantic.done.container.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, semantic.done.border),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TokenCodeText(code = token.code, fontSize = 17.sp, color = semantic.done.content)
+                    PriorityBadge(priority = token.priority, compact = true)
+                }
+                Text(
+                    text = "${token.patientLabel.ifBlank { "Walk-in Patient" }} · $consultDurationLabel",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = semantic.subtleText,
+                )
+            }
+            StatusBadge(status = TokenStatus.DONE)
+        }
+    }
+}
+
+@Composable
+fun KeycapBadge(
+    text: String,
+    highlighted: Boolean,
+    onDarkBackground: Boolean = false,
+) {
+    val bg = when {
+        onDarkBackground -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.2f)
+        highlighted -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val fg = when {
+        onDarkBackground -> MaterialTheme.colorScheme.onPrimary
+        highlighted -> MaterialTheme.colorScheme.onPrimary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Surface(
+        shape = RoundedCornerShape(5.dp),
+        color = bg,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (onDarkBackground) fg.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+        ),
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 11.sp,
+            color = fg,
+        )
+    }
+}
