@@ -1,6 +1,11 @@
 package com.team0.queuecare.ui.setup
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -37,6 +43,7 @@ import com.team0.queuecare.domain.QueueSnapshot
 import com.team0.queuecare.i18n.LocalAppStrings
 import com.team0.queuecare.theme.QueueCareTheme
 import com.team0.queuecare.ui.components.ConfirmActionDialog
+import com.team0.queuecare.ui.components.HospitalFooter
 import kotlinx.coroutines.delay
 
 private sealed interface PendingSetupConfirm {
@@ -75,16 +82,19 @@ fun SetupScreen(
     Box(modifier = modifier.fillMaxSize()) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val isWide = maxWidth >= 960.dp
+            val viewportHeight = maxHeight
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = if (isWide) 24.dp else 14.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .heightIn(min = viewportHeight),
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Box(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = if (isWide) 24.dp else 14.dp, vertical = 16.dp),
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     Column(
@@ -93,7 +103,11 @@ fun SetupScreen(
                     ) {
                         SetupSummaryHeader(snapshot = snapshot)
 
-                        AnimatedVisibility(visible = feedbackBanner != null) {
+                        AnimatedVisibility(
+                            visible = feedbackBanner != null,
+                            enter = fadeIn(tween(180)) + expandVertically(),
+                            exit = fadeOut(tween(150)) + shrinkVertically(),
+                        ) {
                             val semantic = QueueCareTheme.semanticColors
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
@@ -263,6 +277,8 @@ fun SetupScreen(
                         }
                     }
                 }
+
+                HospitalFooter()
             }
         }
     }

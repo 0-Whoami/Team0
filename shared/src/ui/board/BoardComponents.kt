@@ -1,7 +1,9 @@
 package com.team0.queuecare.ui.board
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColor
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -10,10 +12,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,7 +41,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -67,6 +69,7 @@ import com.team0.queuecare.i18n.LocalAppStrings
 import com.team0.queuecare.platform.TimeFormatters
 import com.team0.queuecare.theme.QueueCareTheme
 import com.team0.queuecare.ui.components.PriorityBadge
+import com.team0.queuecare.ui.components.QueueFilterChip
 import com.team0.queuecare.ui.components.TokenCodeText
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
@@ -174,17 +177,27 @@ internal fun BoardHeaderBar(
                             )
                             modes.forEach { (mode, label) ->
                                 val selected = boardMode == mode
+                                val pillBg by animateColorAsState(
+                                    targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                    animationSpec = tween(160),
+                                    label = "board_mode_bg_${mode.name}",
+                                )
+                                val pillFg by animateColorAsState(
+                                    targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                    animationSpec = tween(160),
+                                    label = "board_mode_fg_${mode.name}",
+                                )
                                 Surface(
-                                    modifier = Modifier.clickable { onSelectBoardMode(mode) },
+                                    onClick = { onSelectBoardMode(mode) },
                                     shape = RoundedCornerShape(999.dp),
-                                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                    color = pillBg,
                                 ) {
                                     Text(
                                         text = label,
                                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                        color = pillFg,
                                     )
                                 }
                             }
@@ -290,16 +303,10 @@ internal fun DepartmentSelectorBar(
             departments.forEach { dept ->
                 val waiting = waitingCountByDept[dept.id] ?: 0
                 val selected = dept.id == selectedDepartmentId
-                FilterChip(
+                QueueFilterChip(
                     selected = selected,
                     onClick = { onSelectDepartment(dept.id) },
-                    label = {
-                        Text(
-                            text = "${strings.departmentName(dept)} ($waiting)",
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 13.sp,
-                        )
-                    },
+                    label = "${strings.departmentName(dept)} ($waiting)",
                 )
             }
         }
@@ -505,11 +512,15 @@ internal fun NowServingDepartmentCard(
         else -> semantic.cardBorder
     }
     val borderWidth = if (isHighlighted) 4.dp else if (hasActiveToken) 2.dp else 1.dp
-    val containerColor = when {
-        isHighlighted -> semantic.called.container
-        hasActiveToken -> semantic.boardSurfaceElevated
-        else -> semantic.boardSurfaceElevated.copy(alpha = 0.85f)
-    }
+    val containerColor by animateColorAsState(
+        targetValue = when {
+            isHighlighted -> semantic.called.container
+            hasActiveToken -> semantic.boardSurfaceElevated
+            else -> semantic.boardSurfaceElevated.copy(alpha = 0.85f)
+        },
+        animationSpec = tween(220),
+        label = "board_card_bg_${department.id}",
+    )
 
     Surface(
         modifier = modifier,
@@ -565,62 +576,73 @@ internal fun NowServingDepartmentCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                if (calledToken != null) {
-                    TokenCodeText(
-                        code = calledToken.code,
-                        fontSize = tokenFontSize,
-                        color = if (calledToken.priority == Priority.EMERGENCY) {
-                            semantic.emergency.content
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
-                    )
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+            AnimatedContent(
+                targetState = calledToken?.id,
+                transitionSpec = {
+                    (fadeIn(tween(220)) + scaleIn(initialScale = 0.94f, animationSpec = tween(220))) togetherWith
+                        fadeOut(tween(140))
+                },
+                label = "board_token_display_${department.id}",
+            ) { activeId ->
+                val displayToken = if (activeId == calledToken?.id) calledToken else null
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        PriorityBadge(priority = calledToken.priority)
-                        val calledAt = calledToken.calledAtEpochMs ?: nowEpochMs
+                        if (displayToken != null) {
+                            TokenCodeText(
+                                code = displayToken.code,
+                                fontSize = tokenFontSize,
+                                color = if (displayToken.priority == Priority.EMERGENCY) {
+                                    semantic.emergency.content
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                            )
+                            Column(
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                PriorityBadge(priority = displayToken.priority)
+                                val calledAt = displayToken.calledAtEpochMs ?: nowEpochMs
+                                Text(
+                                    text = "${strings.elapsedLabel} ${TimeFormatters.formatElapsedMinSec(calledAt, nowEpochMs)}",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = semantic.subtleText,
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = "---",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = tokenFontSize,
+                                fontWeight = FontWeight.Bold,
+                                color = semantic.subtleText.copy(alpha = 0.5f),
+                            )
+                            Text(
+                                text = if (waitingCount > 0) strings.readyForNext else strings.noQueue,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = semantic.subtleText,
+                            )
+                        }
+                    }
+
+                    if (displayToken != null && displayToken.patientLabel.isNotBlank()) {
                         Text(
-                            text = "${strings.elapsedLabel} ${TimeFormatters.formatElapsedMinSec(calledAt, nowEpochMs)}",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = semantic.subtleText,
+                            text = displayToken.patientLabel,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                } else {
-                    Text(
-                        text = "---",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = tokenFontSize,
-                        fontWeight = FontWeight.Bold,
-                        color = semantic.subtleText.copy(alpha = 0.5f),
-                    )
-                    Text(
-                        text = if (waitingCount > 0) strings.readyForNext else strings.noQueue,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = semantic.subtleText,
-                    )
                 }
-            }
-
-            if (calledToken != null && calledToken.patientLabel.isNotBlank()) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = calledToken.patientLabel,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }
@@ -690,16 +712,12 @@ internal fun AutoScrollingUpcomingPanel(
 
                 if (showControls) {
                     Spacer(modifier = Modifier.width(8.dp))
-                    FilterChip(
+                    QueueFilterChip(
                         selected = autoScrollEnabled,
                         onClick = onToggleAutoScroll,
-                        label = {
-                            Text(
-                                text = if (autoScrollEnabled) strings.autoScrollOn else strings.autoScrollPaused,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        },
+                        label = if (autoScrollEnabled) strings.autoScrollOn else strings.autoScrollPaused,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             }
@@ -729,7 +747,10 @@ internal fun AutoScrollingUpcomingPanel(
                         items = upcomingItems,
                         key = { it.token.id },
                     ) { item ->
-                        UpcomingTokenRow(item = item)
+                        UpcomingTokenRow(
+                            item = item,
+                            modifier = Modifier.animateItem(),
+                        )
                     }
                 }
             }
@@ -738,7 +759,10 @@ internal fun AutoScrollingUpcomingPanel(
 }
 
 @Composable
-private fun UpcomingTokenRow(item: BoardUpcomingItem) {
+private fun UpcomingTokenRow(
+    item: BoardUpcomingItem,
+    modifier: Modifier = Modifier,
+) {
     val semantic = QueueCareTheme.semanticColors
     val strings = LocalAppStrings.current
     val token = item.token
@@ -751,7 +775,7 @@ private fun UpcomingTokenRow(item: BoardUpcomingItem) {
     val rowBorder = if (isEmergency) semantic.emergency.border else semantic.cardBorder
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         color = rowBg,
         border = BorderStroke(if (isEmergency) 2.dp else 1.dp, rowBorder),

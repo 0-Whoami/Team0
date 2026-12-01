@@ -1,5 +1,12 @@
 package com.team0.queuecare.ui.setup
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,7 +28,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -58,6 +64,8 @@ import com.team0.queuecare.platform.BrowserBridge
 import com.team0.queuecare.state.QueueStore
 import com.team0.queuecare.theme.QueueCareTheme
 import com.team0.queuecare.ui.components.PillBadge
+import com.team0.queuecare.ui.components.QueueFilterChip
+import com.team0.queuecare.ui.components.ThemeDropdownSelector
 import com.team0.queuecare.ui.components.TokenCodeText
 import kotlin.math.roundToInt
 
@@ -149,31 +157,15 @@ fun DisplayAndVoiceConfigCard(
                 )
             }
 
-            // 1. Display Board Theme selector (Display Board only)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = strings.setupThemeLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    BoardThemeMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = preferences.boardThemeMode == mode,
-                            onClick = { onSelectBoardTheme(mode) },
-                            label = {
-                                Text(
-                                    text = strings.themeLabel(mode),
-                                    fontWeight = if (preferences.boardThemeMode == mode) FontWeight.Bold else FontWeight.Medium,
-                                )
-                            },
-                        )
-                    }
-                }
-            }
+            // 1. Display Board Theme dropdown selector (Display Board only)
+            ThemeDropdownSelector(
+                selectedTheme = preferences.boardThemeMode,
+                onSelectTheme = onSelectBoardTheme,
+                label = strings.setupThemeLabel,
+                compact = false,
+                fillWidth = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
 
             HorizontalDivider(color = semantic.cardBorder.copy(alpha = 0.55f))
 
@@ -189,15 +181,10 @@ fun DisplayAndVoiceConfigCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     AppLanguage.entries.forEach { lang ->
-                        FilterChip(
+                        QueueFilterChip(
                             selected = preferences.language == lang,
                             onClick = { onSelectLanguage(lang) },
-                            label = {
-                                Text(
-                                    text = lang.nativeName,
-                                    fontWeight = if (preferences.language == lang) FontWeight.Bold else FontWeight.Medium,
-                                )
-                            },
+                            label = lang.nativeName,
                         )
                     }
                 }
@@ -330,21 +317,12 @@ fun SimulationControlCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     speedOptions.forEach { multiplier ->
-                        FilterChip(
+                        QueueFilterChip(
                             selected = snapshot.simulationSpeedMultiplier == multiplier,
                             onClick = {
                                 onToggleSimulation(snapshot.simulationEnabled, multiplier)
                             },
-                            label = {
-                                Text(
-                                    text = "${multiplier}x",
-                                    fontWeight = if (snapshot.simulationSpeedMultiplier == multiplier) {
-                                        FontWeight.Bold
-                                    } else {
-                                        FontWeight.Medium
-                                    },
-                                )
-                            },
+                            label = "${multiplier}x",
                         )
                     }
                 }
@@ -517,9 +495,13 @@ fun AddDepartmentCard(
                 onStepChange = { avgMinutes = it.coerceIn(2, 30).toFloat() },
             )
 
-            if (errorText != null) {
+            AnimatedVisibility(
+                visible = errorText != null,
+                enter = fadeIn(tween(160)) + expandVertically(),
+                exit = fadeOut(tween(140)) + shrinkVertically(),
+            ) {
                 Text(
-                    text = errorText!!,
+                    text = errorText.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                     fontWeight = FontWeight.Medium,
@@ -596,18 +578,27 @@ fun DepartmentSetupCard(
     val clearableCount = waitingTokens.size + skippedTokens.size
     val canDelete = totalDepartments > 1
 
+    val cardContainerColor by animateColorAsState(
+        targetValue = if (department.isActive) {
+            MaterialTheme.colorScheme.surface
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        },
+        animationSpec = tween(180),
+        label = "setup_dept_bg_${department.id}",
+    )
+    val cardBorderColor by animateColorAsState(
+        targetValue = if (department.isActive) semantic.cardBorder else semantic.done.border,
+        animationSpec = tween(180),
+        label = "setup_dept_border_${department.id}",
+    )
+
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (department.isActive) {
-                MaterialTheme.colorScheme.surface
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-            },
-        ),
+        colors = CardDefaults.cardColors(containerColor = cardContainerColor),
         border = BorderStroke(
             width = 1.dp,
-            color = if (department.isActive) semantic.cardBorder else semantic.done.border,
+            color = cardBorderColor,
         ),
     ) {
         Column(
@@ -790,9 +781,13 @@ fun DepartmentSetupCard(
                 }
             }
 
-            if (detailError != null) {
+            AnimatedVisibility(
+                visible = detailError != null,
+                enter = fadeIn(tween(160)) + expandVertically(),
+                exit = fadeOut(tween(140)) + shrinkVertically(),
+            ) {
                 Text(
-                    text = detailError!!,
+                    text = detailError.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -803,19 +798,25 @@ fun DepartmentSetupCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (hasPendingTextEdits) {
-                    Button(onClick = ::saveTextEdits) {
-                        Text(strings.saveDetails, fontWeight = FontWeight.Bold)
-                    }
-                    TextButton(
-                        onClick = {
-                            editedName = department.name
-                            editedPrefix = department.codePrefix
-                            editedCounter = department.counterName
-                            detailError = null
-                        },
-                    ) {
-                        Text(strings.discard)
+                AnimatedVisibility(
+                    visible = hasPendingTextEdits,
+                    enter = fadeIn(tween(160)),
+                    exit = fadeOut(tween(140)),
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = ::saveTextEdits) {
+                            Text(strings.saveDetails, fontWeight = FontWeight.Bold)
+                        }
+                        TextButton(
+                            onClick = {
+                                editedName = department.name
+                                editedPrefix = department.codePrefix
+                                editedCounter = department.counterName
+                                detailError = null
+                            },
+                        ) {
+                            Text(strings.discard)
+                        }
                     }
                 }
 

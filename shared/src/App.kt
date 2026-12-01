@@ -1,5 +1,15 @@
 package com.team0.queuecare
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -49,7 +58,7 @@ import com.team0.queuecare.state.LiveSimulator
 import com.team0.queuecare.state.QueueStore
 import com.team0.queuecare.theme.QueueCareTheme
 import com.team0.queuecare.ui.board.DisplayBoardScreen
-import com.team0.queuecare.ui.components.HospitalFooter
+import com.team0.queuecare.ui.components.QueueFilterChip
 import com.team0.queuecare.ui.patient.PatientScreen
 import com.team0.queuecare.ui.setup.SetupScreen
 import com.team0.queuecare.ui.staff.StaffScreen
@@ -120,27 +129,40 @@ fun App() {
                 color = MaterialTheme.colorScheme.background,
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    if (!hideTopNavForBoardFullscreen) {
-                        TopNavBar(
-                            currentRoute = currentRoute,
-                            simulationEnabled = snapshot.simulationEnabled,
-                            onNavigate = { route ->
-                                currentRoute = route
-                                BrowserBridge.setHash(route.hash)
-                            },
-                            onOpenPatientTab = {
-                                BrowserBridge.openHashInNewTab(AppRoute.PATIENT.hash)
-                            },
-                            onOpenBoardTab = {
-                                BrowserBridge.openHashInNewTab(AppRoute.BOARD.hash)
-                            },
-                        )
+                    AnimatedVisibility(
+                        visible = !hideTopNavForBoardFullscreen,
+                        enter = fadeIn(tween(180)) + expandVertically(),
+                        exit = fadeOut(tween(150)) + shrinkVertically(),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            TopNavBar(
+                                currentRoute = currentRoute,
+                                simulationEnabled = snapshot.simulationEnabled,
+                                onNavigate = { route ->
+                                    currentRoute = route
+                                    BrowserBridge.setHash(route.hash)
+                                },
+                                onOpenPatientTab = {
+                                    BrowserBridge.openHashInNewTab(AppRoute.PATIENT.hash)
+                                },
+                                onOpenBoardTab = {
+                                    BrowserBridge.openHashInNewTab(AppRoute.BOARD.hash)
+                                },
+                            )
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                        }
                     }
 
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        when (currentRoute) {
+                    AnimatedContent(
+                        targetState = currentRoute,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(120))
+                        },
+                        label = "route_transition",
+                    ) { route ->
+                        when (route) {
                             AppRoute.PATIENT -> PatientScreen(
                                 snapshot = snapshot,
                                 myTokenIds = myTokenIds,
@@ -175,10 +197,6 @@ fun App() {
                             )
                         }
                     }
-
-                    if (!hideTopNavForBoardFullscreen) {
-                        HospitalFooter()
-                    }
                 }
             }
         }
@@ -197,7 +215,7 @@ private fun TopNavBar(
     val strings = LocalAppStrings.current
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
+        tonalElevation = 0.dp,
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val isWide = maxWidth >= 820.dp
@@ -218,15 +236,10 @@ private fun TopNavBar(
                     Spacer(modifier = Modifier.width(6.dp))
 
                     AppRoute.entries.forEach { route ->
-                        FilterChip(
+                        QueueFilterChip(
                             selected = currentRoute == route,
                             onClick = { onNavigate(route) },
-                            label = {
-                                Text(
-                                    text = strings.routeLabel(route),
-                                    fontWeight = if (currentRoute == route) FontWeight.Bold else FontWeight.Medium,
-                                )
-                            },
+                            label = strings.routeLabel(route),
                         )
                     }
 
@@ -294,19 +307,14 @@ private fun TopNavBar(
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         AppRoute.entries.forEach { route ->
-                            FilterChip(
+                            QueueFilterChip(
                                 selected = currentRoute == route,
                                 onClick = { onNavigate(route) },
-                                label = {
-                                    Text(
-                                        text = strings.routeLabel(route),
-                                        fontSize = 12.sp,
-                                        fontWeight = if (currentRoute == route) FontWeight.Bold else FontWeight.Medium,
-                                    )
-                                },
+                                label = strings.routeLabel(route),
+                                fontSize = 12.sp,
                             )
                         }
                     }
@@ -351,7 +359,11 @@ private fun BrandLogoButton(
             fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.primary,
         )
-        if (simulationEnabled) {
+        AnimatedVisibility(
+            visible = simulationEnabled,
+            enter = fadeIn(tween(180)) + expandHorizontally(),
+            exit = fadeOut(tween(140)) + shrinkHorizontally(),
+        ) {
             Surface(
                 color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f),
                 shape = MaterialTheme.shapes.small,

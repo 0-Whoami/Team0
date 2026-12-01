@@ -1,5 +1,11 @@
 package com.team0.queuecare.ui.patient
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -93,9 +99,13 @@ internal fun TrackByCodeCard(
                 }
             }
 
-            if (errorMessage != null) {
+            AnimatedVisibility(
+                visible = errorMessage != null,
+                enter = fadeIn(tween(160)) + expandVertically(),
+                exit = fadeOut(tween(140)) + shrinkVertically(),
+            ) {
                 Text(
-                    text = errorMessage!!,
+                    text = errorMessage.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )

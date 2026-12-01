@@ -1,11 +1,18 @@
 package com.team0.queuecare.ui.patient
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -154,6 +161,7 @@ internal fun PhysicalTokenCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize(animationSpec = tween(220))
                 .padding(start = 18.dp, end = 16.dp, top = 12.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -238,10 +246,15 @@ internal fun PhysicalTokenCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f),
                 ) {
+                    val tokenCodeColor by animateColorAsState(
+                        targetValue = if (isCalled) statusColors.content else MaterialTheme.colorScheme.onSurface,
+                        animationSpec = tween(200),
+                        label = "token_code_color",
+                    )
                     TokenCodeText(
                         code = token.code,
                         fontSize = 36.sp,
-                        color = if (isCalled) statusColors.content else MaterialTheme.colorScheme.onSurface,
+                        color = tokenCodeColor,
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -280,121 +293,145 @@ internal fun PhysicalTokenCard(
                 }
 
                 // Right-side Live Ticket Telemetry Stamp
-                when (token.status) {
-                    TokenStatus.WAITING -> {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = statusColors.container.copy(alpha = 0.55f),
-                            border = BorderStroke(1.dp, statusColors.border.copy(alpha = 0.7f)),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                AnimatedContent(
+                    targetState = token.status,
+                    transitionSpec = {
+                        fadeIn(tween(200)) togetherWith fadeOut(tween(140))
+                    },
+                    label = "ticket_telemetry_status",
+                ) { status ->
+                    when (status) {
+                        TokenStatus.WAITING -> {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = statusColors.container.copy(alpha = 0.55f),
+                                border = BorderStroke(1.dp, statusColors.border.copy(alpha = 0.7f)),
                             ) {
-                                Text(
-                                    text = strings.queuePositionLabel,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.5.sp,
-                                    color = statusColors.content.copy(alpha = 0.8f),
-                                )
-                                Text(
-                                    text = PatientHelpers.formatPositionText(token.queuePosition, token.status, strings),
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = statusColors.content,
-                                )
-                                Text(
-                                    text = PatientHelpers.formatEtaText(
-                                        estimatedWaitMinutes = token.estimatedWaitMinutes,
-                                        status = token.status,
-                                        queuePosition = token.queuePosition,
-                                        strings = strings,
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                val pos = token.queuePosition
-                                if (pos != null) {
-                                    val ahead = (pos - 1).coerceAtLeast(0)
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalAlignment = Alignment.End,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
                                     Text(
-                                        text = if (ahead == 0) strings.youAreNext else strings.aheadCount(ahead),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = semantic.subtleText,
+                                        text = strings.queuePositionLabel,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.5.sp,
+                                        color = statusColors.content.copy(alpha = 0.8f),
                                     )
-                                }
-                            }
-                        }
-                    }
-
-                    TokenStatus.CALLED -> {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = semantic.called.container,
-                            border = BorderStroke(1.5.dp, semantic.called.border),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalAlignment = Alignment.End,
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text(
-                                    text = strings.atCounterPos,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = semantic.called.content,
-                                )
-                                if (counterDisplay.isNotBlank()) {
+                                    AnimatedContent(
+                                        targetState = token.queuePosition,
+                                        transitionSpec = {
+                                            (slideInVertically(tween(200)) { -it / 3 } + fadeIn(tween(180))) togetherWith
+                                                (slideOutVertically(tween(140)) { it / 3 } + fadeOut(tween(120)))
+                                        },
+                                        label = "ticket_queue_pos",
+                                    ) { pos ->
+                                        Text(
+                                            text = PatientHelpers.formatPositionText(pos, status, strings),
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 22.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = statusColors.content,
+                                        )
+                                    }
                                     Text(
-                                        text = counterDisplay,
+                                        text = PatientHelpers.formatEtaText(
+                                            estimatedWaitMinutes = token.estimatedWaitMinutes,
+                                            status = status,
+                                            queuePosition = token.queuePosition,
+                                            strings = strings,
+                                        ),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = semantic.called.content,
+                                        color = MaterialTheme.colorScheme.primary,
                                     )
+                                    val pos = token.queuePosition
+                                    if (pos != null) {
+                                        val ahead = (pos - 1).coerceAtLeast(0)
+                                        Text(
+                                            text = if (ahead == 0) strings.youAreNext else strings.aheadCount(ahead),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = semantic.subtleText,
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    TokenStatus.SKIPPED -> {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = semantic.skipped.container,
-                            border = BorderStroke(1.dp, semantic.skipped.border),
-                        ) {
-                            Text(
-                                text = strings.statusSkipped,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = semantic.skipped.content,
-                            )
+                        TokenStatus.CALLED -> {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = semantic.called.container,
+                                border = BorderStroke(1.5.dp, semantic.called.border),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalAlignment = Alignment.End,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = strings.atCounterPos,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = semantic.called.content,
+                                    )
+                                    if (counterDisplay.isNotBlank()) {
+                                        Text(
+                                            text = counterDisplay,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = semantic.called.content,
+                                        )
+                                    }
+                                }
+                            }
                         }
-                    }
 
-                    TokenStatus.DONE -> {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = semantic.done.container,
-                            border = BorderStroke(1.dp, semantic.done.border),
-                        ) {
-                            Text(
-                                text = strings.statusDone,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = semantic.done.content,
-                            )
+                        TokenStatus.SKIPPED -> {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = semantic.skipped.container,
+                                border = BorderStroke(1.dp, semantic.skipped.border),
+                            ) {
+                                Text(
+                                    text = strings.statusSkipped,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = semantic.skipped.content,
+                                )
+                            }
+                        }
+
+                        TokenStatus.DONE -> {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = semantic.done.container,
+                                border = BorderStroke(1.dp, semantic.done.border),
+                            ) {
+                                Text(
+                                    text = strings.statusDone,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = semantic.done.content,
+                                )
+                            }
                         }
                     }
                 }
             }
 
             // Live Ticker / Context Action Strip at Ticket Footer
-            when (token.status) {
+            AnimatedContent(
+                targetState = token.status,
+                transitionSpec = {
+                    fadeIn(tween(200)) togetherWith fadeOut(tween(140))
+                },
+                label = "ticket_footer_status",
+            ) { status ->
+                when (status) {
                 TokenStatus.WAITING -> {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -547,6 +584,7 @@ internal fun PhysicalTokenCard(
                         }
                     }
                 }
+            }
             }
         }
     }

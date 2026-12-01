@@ -1,5 +1,7 @@
 package com.team0.queuecare.ui.patient
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -130,15 +133,25 @@ internal fun GetTokenCard(
                     listOf(Priority.NORMAL, Priority.ELDERLY, Priority.EMERGENCY).forEach { priority ->
                         val pColors = semantic.forPriority(priority)
                         val selected = selectedPriority == priority
+                        val priorityBg by animateColorAsState(
+                            targetValue = if (selected) pColors.container else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                            animationSpec = tween(160),
+                            label = "priority_bg_${priority.name}",
+                        )
+                        val priorityBorder by animateColorAsState(
+                            targetValue = if (selected) pColors.border else semantic.cardBorder,
+                            animationSpec = tween(160),
+                            label = "priority_border_${priority.name}",
+                        )
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
                                 .clickable { onSelectPriority(priority) },
                             shape = RoundedCornerShape(12.dp),
-                            color = if (selected) pColors.container else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                            color = priorityBg,
                             border = BorderStroke(
                                 width = if (selected) 2.dp else 1.dp,
-                                color = if (selected) pColors.border else semantic.cardBorder,
+                                color = priorityBorder,
                             ),
                         ) {
                             Column(
@@ -188,19 +201,25 @@ internal fun GetTokenCard(
             )
 
             val isEmergency = selectedPriority == Priority.EMERGENCY
+            val ctaBg by animateColorAsState(
+                targetValue = if (isEmergency) semantic.emergency.border else MaterialTheme.colorScheme.primary,
+                animationSpec = tween(180),
+                label = "cta_bg",
+            )
+            val ctaFg by animateColorAsState(
+                targetValue = if (isEmergency) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
+                animationSpec = tween(180),
+                label = "cta_fg",
+            )
             Button(
                 onClick = onIssueToken,
                 enabled = selectedDeptSummary != null,
                 modifier = Modifier.fillMaxWidth().height(50.dp),
                 shape = RoundedCornerShape(12.dp),
-                colors = if (isEmergency) {
-                    ButtonDefaults.buttonColors(
-                        containerColor = semantic.emergency.border,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    )
-                } else {
-                    ButtonDefaults.buttonColors()
-                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = ctaBg,
+                    contentColor = ctaFg,
+                ),
             ) {
                 val ctaLabel = when {
                     selectedDeptSummary == null -> strings.selectDepartmentFirst
@@ -227,19 +246,28 @@ private fun DepartmentOptionTile(
     val semantic = QueueCareTheme.semanticColors
     val strings = LocalAppStrings.current
     val dept = summary.department
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-    }
-    val borderColor = if (selected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        semantic.cardBorder
-    }
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+        },
+        animationSpec = tween(160),
+        label = "dept_tile_bg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            semantic.cardBorder
+        },
+        animationSpec = tween(160),
+        label = "dept_tile_border",
+    )
 
     Surface(
-        modifier = modifier.clickable(onClick = onClick),
+        onClick = onClick,
+        modifier = modifier,
         shape = RoundedCornerShape(12.dp),
         color = containerColor,
         border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor),

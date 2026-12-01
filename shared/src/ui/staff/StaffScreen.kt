@@ -1,5 +1,14 @@
 package com.team0.queuecare.ui.staff
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -45,6 +54,7 @@ import com.team0.queuecare.domain.TokenStatus
 import com.team0.queuecare.i18n.LocalAppStrings
 import com.team0.queuecare.theme.QueueCareTheme
 import com.team0.queuecare.ui.components.ConfirmActionDialog
+import com.team0.queuecare.ui.components.HospitalFooter
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
 
@@ -206,23 +216,16 @@ fun StaffScreen(
             }
         } else {
             BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxSize(),
             ) {
                 val isWideDesktop = maxWidth >= 920.dp
                 val isDualQueuePanels = maxWidth >= 1120.dp
+                val viewportHeight = maxHeight
                 val useBoundedColumnHeights = isWideDesktop && maxHeight >= 640.dp
 
                 val workspaceContent: @Composable (Modifier) -> Unit = { workspaceModifier ->
-                    val scrollMod = if (useBoundedColumnHeights) {
-                        workspaceModifier
-                    } else {
-                        workspaceModifier.verticalScroll(rememberScrollState())
-                    }
-
                     Column(
-                        modifier = scrollMod,
+                        modifier = workspaceModifier,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         WorkspaceHeader(
@@ -236,7 +239,11 @@ fun StaffScreen(
                             onOpenShortcuts = { showShortcutsDialog = true },
                         )
 
-                        if (feedbackBanner != null) {
+                        AnimatedVisibility(
+                            visible = feedbackBanner != null,
+                            enter = fadeIn(tween(180)) + expandVertically(),
+                            exit = fadeOut(tween(150)) + shrinkVertically(),
+                        ) {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(10.dp),
@@ -316,8 +323,15 @@ fun StaffScreen(
                                     selectedTab = narrowTab,
                                     onSelectTab = { narrowTab = it },
                                 )
-                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                    when (narrowTab) {
+                                AnimatedContent(
+                                    targetState = narrowTab,
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    transitionSpec = {
+                                        fadeIn(tween(160)) togetherWith fadeOut(tween(120))
+                                    },
+                                    label = "narrow_queue_tab",
+                                ) { tab ->
+                                    when (tab) {
                                         NarrowQueueTab.WAITING -> WaitingQueuePanel(
                                             waitingTokens = waitingTokens,
                                             searchQuery = searchQuery,
@@ -330,8 +344,8 @@ fun StaffScreen(
                                             skippedTokens = skippedTokens,
                                             doneTokens = doneTokens,
                                             selectedTab = SecondaryQueueTab.SKIPPED,
-                                            onSelectTab = { tab ->
-                                                narrowTab = if (tab == SecondaryQueueTab.SKIPPED) {
+                                            onSelectTab = { secTab ->
+                                                narrowTab = if (secTab == SecondaryQueueTab.SKIPPED) {
                                                     NarrowQueueTab.SKIPPED
                                                 } else {
                                                     NarrowQueueTab.DONE
@@ -344,8 +358,8 @@ fun StaffScreen(
                                             skippedTokens = skippedTokens,
                                             doneTokens = doneTokens,
                                             selectedTab = SecondaryQueueTab.DONE,
-                                            onSelectTab = { tab ->
-                                                narrowTab = if (tab == SecondaryQueueTab.SKIPPED) {
+                                            onSelectTab = { secTab ->
+                                                narrowTab = if (secTab == SecondaryQueueTab.SKIPPED) {
                                                     NarrowQueueTab.SKIPPED
                                                 } else {
                                                     NarrowQueueTab.DONE
@@ -361,39 +375,74 @@ fun StaffScreen(
                     }
                 }
 
-                if (isWideDesktop) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        DepartmentRail(
-                            departments = departments,
-                            tokens = snapshot.tokens,
-                            selectedDepartmentId = selectedDept.id,
-                            onSelectDepartment = { deptId ->
-                                selectedDeptId = deptId
-                                searchQuery = ""
-                            },
-                            modifier = Modifier.width(280.dp),
-                        )
-                        workspaceContent(Modifier.weight(1f).fillMaxHeight())
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .heightIn(min = viewportHeight),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    if (useBoundedColumnHeights) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(viewportHeight)
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            DepartmentRail(
+                                departments = departments,
+                                tokens = snapshot.tokens,
+                                selectedDepartmentId = selectedDept.id,
+                                onSelectDepartment = { deptId ->
+                                    selectedDeptId = deptId
+                                    searchQuery = ""
+                                },
+                                modifier = Modifier.width(280.dp),
+                            )
+                            workspaceContent(Modifier.weight(1f).fillMaxHeight())
+                        }
+                    } else if (isWideDesktop) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            DepartmentRail(
+                                departments = departments,
+                                tokens = snapshot.tokens,
+                                selectedDepartmentId = selectedDept.id,
+                                onSelectDepartment = { deptId ->
+                                    selectedDeptId = deptId
+                                    searchQuery = ""
+                                },
+                                modifier = Modifier.width(280.dp).heightIn(min = 520.dp, max = 680.dp),
+                            )
+                            workspaceContent(Modifier.weight(1f))
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            DepartmentCompactStrip(
+                                departments = departments,
+                                tokens = snapshot.tokens,
+                                selectedDepartmentId = selectedDept.id,
+                                onSelectDepartment = { deptId ->
+                                    selectedDeptId = deptId
+                                    searchQuery = ""
+                                },
+                            )
+                            workspaceContent(Modifier.fillMaxWidth())
+                        }
                     }
-                } else {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        DepartmentCompactStrip(
-                            departments = departments,
-                            tokens = snapshot.tokens,
-                            selectedDepartmentId = selectedDept.id,
-                            onSelectDepartment = { deptId ->
-                                selectedDeptId = deptId
-                                searchQuery = ""
-                            },
-                        )
-                        workspaceContent(Modifier.weight(1f).fillMaxWidth())
-                    }
+
+                    HospitalFooter()
                 }
             }
         }
@@ -494,16 +543,26 @@ private fun NarrowQueueTabStrip(
         )
         items.forEach { (tab, label) ->
             val selected = selectedTab == tab
+            val tabBg by animateColorAsState(
+                targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                animationSpec = tween(160),
+                label = "narrow_tab_bg_${tab.name}",
+            )
+            val tabBorder by animateColorAsState(
+                targetValue = if (selected) MaterialTheme.colorScheme.primary else semantic.cardBorder,
+                animationSpec = tween(160),
+                label = "narrow_tab_border_${tab.name}",
+            )
             Surface(
                 modifier = Modifier
                     .weight(1f)
                     .height(38.dp)
                     .clickable { onSelectTab(tab) },
                 shape = RoundedCornerShape(9.dp),
-                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                color = tabBg,
                 border = BorderStroke(
                     width = if (selected) 1.5.dp else 1.dp,
-                    color = if (selected) MaterialTheme.colorScheme.primary else semantic.cardBorder,
+                    color = tabBorder,
                 ),
             ) {
                 Box(contentAlignment = Alignment.Center) {

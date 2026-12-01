@@ -1,23 +1,29 @@
 package com.team0.queuecare.ui.patient
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,6 +55,9 @@ import com.team0.queuecare.i18n.SpeechLocalizer
 import com.team0.queuecare.platform.BrowserBridge
 import com.team0.queuecare.theme.QueueCareTheme
 import com.team0.queuecare.ui.components.ConfirmActionDialog
+import com.team0.queuecare.ui.components.HospitalFooter
+import com.team0.queuecare.ui.components.QueueFilterChip
+import com.team0.queuecare.ui.components.ThemeDropdownSelector
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
@@ -123,226 +132,217 @@ fun PatientScreen(
 
     val totalWaiting = remember(deptSummaries) { deptSummaries.sumOf { it.waitingCount } }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        contentAlignment = Alignment.TopCenter,
-    ) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val viewportHeight = maxHeight
         Column(
-            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .heightIn(min = viewportHeight),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Simplified Header + Quick Language Switcher
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = strings.patientTitle,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Text(
-                        text = strings.patientSubtitleStats(deptSummaries.size, totalWaiting),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = semantic.subtleText,
-                    )
-                }
-
-                // Compact 3-language switcher for patients (EN / বাং / हिं)
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, semantic.cardBorder),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        AppLanguage.entries.forEach { lang ->
-                            val selected = strings.language == lang
-                            Surface(
-                                modifier = Modifier.clickable { onSelectLanguage(lang) },
-                                shape = RoundedCornerShape(999.dp),
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                            ) {
-                                Text(
-                                    text = lang.shortCode,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else semantic.subtleText,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Compact Patient Controls: Own Theme + Voice Call Alerts (wraps cleanly on mobile)
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, semantic.cardBorder.copy(alpha = 0.7f)),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                contentAlignment = Alignment.TopCenter,
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    FlowRow(
+                    // Simplified Header + Quick Language Switcher
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "${strings.patientThemeLabel}:",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = semantic.subtleText,
-                            modifier = Modifier.align(Alignment.CenterVertically),
-                        )
-                        BoardThemeMode.entries.forEach { mode ->
-                            val selected = preferences.patientThemeMode == mode
-                            Surface(
-                                modifier = Modifier.clickable { onSelectTheme(mode) },
-                                shape = RoundedCornerShape(999.dp),
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                },
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = strings.patientTitle,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Text(
+                                text = strings.patientSubtitleStats(deptSummaries.size, totalWaiting),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = semantic.subtleText,
+                            )
+                        }
+
+                        // Compact 3-language switcher for patients (EN / বাং / हिं)
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, semantic.cardBorder),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                Text(
-                                    text = strings.themeLabel(mode),
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    fontSize = 11.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
+                                AppLanguage.entries.forEach { lang ->
+                                    val selected = strings.language == lang
+                                    val langBg by animateColorAsState(
+                                        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                        animationSpec = tween(150),
+                                        label = "lang_bg_${lang.name}",
+                                    )
+                                    val langFg by animateColorAsState(
+                                        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else semantic.subtleText,
+                                        animationSpec = tween(150),
+                                        label = "lang_fg_${lang.name}",
+                                    )
+                                    Surface(
+                                        onClick = { onSelectLanguage(lang) },
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = langBg,
+                                    ) {
+                                        Text(
+                                            text = lang.shortCode,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = langFg,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Compact Patient Controls: Theme Dropdown + Voice Call Alerts
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, semantic.cardBorder.copy(alpha = 0.7f)),
+                    ) {
+                        FlowRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ThemeDropdownSelector(
+                                selectedTheme = preferences.patientThemeMode,
+                                onSelectTheme = onSelectTheme,
+                                label = strings.patientThemeLabel,
+                                compact = true,
+                            )
+
+                            if (speechSupported) {
+                                QueueFilterChip(
+                                    selected = preferences.patientTtsEnabled,
+                                    onClick = {
+                                        val nextEnabled = !preferences.patientTtsEnabled
+                                        onTogglePatientTts(nextEnabled)
+                                        if (nextEnabled) {
+                                            val activeCalled = stackedTokens.firstOrNull { it.status == TokenStatus.CALLED }
+                                            val text = if (activeCalled != null) {
+                                                SpeechLocalizer.formatTokenSpeech(
+                                                    token = activeCalled,
+                                                    department = departmentsById[activeCalled.departmentId],
+                                                    language = preferences.language,
+                                                )
+                                            } else {
+                                                SpeechLocalizer.sampleTestSpeech(preferences.language)
+                                            }
+                                            BrowserBridge.speakText(text, langTag = preferences.language.localeTag)
+                                        }
                                     },
+                                    label = "${strings.patientVoiceLabel}: ${
+                                        if (preferences.patientTtsEnabled) strings.patientVoiceOn else strings.patientVoiceOff
+                                    }",
+                                    fontSize = 12.sp,
                                 )
                             }
                         }
                     }
 
-                    if (speechSupported) {
-                        FilterChip(
-                            selected = preferences.patientTtsEnabled,
-                            onClick = {
-                                val nextEnabled = !preferences.patientTtsEnabled
-                                onTogglePatientTts(nextEnabled)
-                                if (nextEnabled) {
-                                    val activeCalled = stackedTokens.firstOrNull { it.status == TokenStatus.CALLED }
-                                    val text = if (activeCalled != null) {
-                                        SpeechLocalizer.formatTokenSpeech(
-                                            token = activeCalled,
-                                            department = departmentsById[activeCalled.departmentId],
-                                            language = preferences.language,
-                                        )
-                                    } else {
-                                        SpeechLocalizer.sampleTestSpeech(preferences.language)
-                                    }
-                                    BrowserBridge.speakText(text, langTag = preferences.language.localeTag)
+                    // Stack of Physical Tokens for this user
+                    AnimatedVisibility(
+                        visible = stackedTokens.isNotEmpty(),
+                        enter = fadeIn(tween(200)) + expandVertically(),
+                        exit = fadeOut(tween(150)) + shrinkVertically(),
+                    ) {
+                        Column(
+                            modifier = Modifier.animateContentSize(animationSpec = tween(220)),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = strings.myTokensHeading(stackedTokens.size),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.5.sp,
+                                color = semantic.subtleText,
+                            )
+
+                            stackedTokens.forEach { token ->
+                                androidx.compose.runtime.key(token.id) {
+                                    val dept = departmentsById[token.departmentId]
+                                    val currentlyServing = EtaCalculator.currentlyCalledForDepartment(
+                                        snapshot.tokens,
+                                        token.departmentId,
+                                    )
+                                    PhysicalTokenCard(
+                                        token = token,
+                                        department = dept,
+                                        currentlyServingInDept = currentlyServing,
+                                        onDispatch = onDispatch,
+                                        onRequestCancel = { pendingCancelToken = token },
+                                        onRemoveFromStack = { onRemoveMyTokenId(token.id) },
+                                    )
                                 }
-                            },
-                            label = {
-                                val stateLabel = if (preferences.patientTtsEnabled) {
-                                    strings.patientVoiceOn
-                                } else {
-                                    strings.patientVoiceOff
-                                }
-                                Text(
-                                    text = "${strings.patientVoiceLabel}: $stateLabel",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            },
-                        )
+                            }
+                        }
                     }
+
+                    // Simplified Get Token Form
+                    GetTokenCard(
+                        departments = deptSummaries,
+                        selectedDepartmentId = resolvedDeptId,
+                        onSelectDepartment = { selectedDeptId = it },
+                        selectedPriority = selectedPriority,
+                        onSelectPriority = { selectedPriority = it },
+                        patientLabel = patientLabel,
+                        onPatientLabelChange = { patientLabel = it },
+                        isSecondaryForm = stackedTokens.isNotEmpty(),
+                        onIssueToken = {
+                            val targetDeptId = resolvedDeptId ?: return@GetTokenCard
+                            val generatedId = "pat-${BrowserBridge.currentEpochMillis()}-${Random.nextInt(1000, 9999)}"
+                            onDispatch(
+                                QueueAction.IssueToken(
+                                    departmentId = targetDeptId,
+                                    priority = selectedPriority,
+                                    patientLabel = patientLabel,
+                                    tokenId = generatedId,
+                                ),
+                            )
+                            onAddMyTokenId(generatedId)
+                            patientLabel = ""
+                            coroutineScope.launch {
+                                scrollState.animateScrollTo(0)
+                            }
+                        },
+                    )
+
+                    // Compact Track Existing Token bar
+                    TrackByCodeCard(
+                        tokens = snapshot.tokens,
+                        onAddTrackedTokenId = { foundId ->
+                            onAddMyTokenId(foundId)
+                            coroutineScope.launch {
+                                scrollState.animateScrollTo(0)
+                            }
+                        },
+                    )
                 }
             }
 
-            // Stack of Physical Tokens for this user
-            if (stackedTokens.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = strings.myTokensHeading(stackedTokens.size),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.5.sp,
-                        color = semantic.subtleText,
-                    )
-
-                    stackedTokens.forEach { token ->
-                        val dept = departmentsById[token.departmentId]
-                        val currentlyServing = EtaCalculator.currentlyCalledForDepartment(
-                            snapshot.tokens,
-                            token.departmentId,
-                        )
-                        PhysicalTokenCard(
-                            token = token,
-                            department = dept,
-                            currentlyServingInDept = currentlyServing,
-                            onDispatch = onDispatch,
-                            onRequestCancel = { pendingCancelToken = token },
-                            onRemoveFromStack = { onRemoveMyTokenId(token.id) },
-                        )
-                    }
-                }
-            }
-
-            // Simplified Get Token Form
-            GetTokenCard(
-                departments = deptSummaries,
-                selectedDepartmentId = resolvedDeptId,
-                onSelectDepartment = { selectedDeptId = it },
-                selectedPriority = selectedPriority,
-                onSelectPriority = { selectedPriority = it },
-                patientLabel = patientLabel,
-                onPatientLabelChange = { patientLabel = it },
-                isSecondaryForm = stackedTokens.isNotEmpty(),
-                onIssueToken = {
-                    val targetDeptId = resolvedDeptId ?: return@GetTokenCard
-                    val generatedId = "pat-${BrowserBridge.currentEpochMillis()}-${Random.nextInt(1000, 9999)}"
-                    onDispatch(
-                        QueueAction.IssueToken(
-                            departmentId = targetDeptId,
-                            priority = selectedPriority,
-                            patientLabel = patientLabel,
-                            tokenId = generatedId,
-                        ),
-                    )
-                    onAddMyTokenId(generatedId)
-                    patientLabel = ""
-                    coroutineScope.launch {
-                        scrollState.animateScrollTo(0)
-                    }
-                },
-            )
-
-            // Compact Track Existing Token bar
-            TrackByCodeCard(
-                tokens = snapshot.tokens,
-                onAddTrackedTokenId = { foundId ->
-                    onAddMyTokenId(foundId)
-                    coroutineScope.launch {
-                        scrollState.animateScrollTo(0)
-                    }
-                },
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
+            HospitalFooter()
         }
     }
 

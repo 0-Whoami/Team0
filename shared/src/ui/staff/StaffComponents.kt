@@ -1,5 +1,13 @@
 package com.team0.queuecare.ui.staff
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -58,6 +67,7 @@ import com.team0.queuecare.theme.QueueCareTheme
 import com.team0.queuecare.ui.components.PillBadge
 import com.team0.queuecare.ui.components.PriorityBadge
 import com.team0.queuecare.ui.components.StatusBadge
+import com.team0.queuecare.ui.components.ThemeDropdownSelector
 import com.team0.queuecare.ui.components.TokenCodeText
 
 enum class SecondaryQueueTab {
@@ -195,21 +205,28 @@ private fun DepartmentRailItem(
 ) {
     val semantic = QueueCareTheme.semanticColors
     val strings = LocalAppStrings.current
-    val containerColor = if (isSelected) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
-    val borderColor = if (isSelected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        semantic.cardBorder.copy(alpha = 0.7f)
-    }
+    val containerColor by animateColorAsState(
+        targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        animationSpec = tween(160),
+        label = "rail_item_bg_${department.id}",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            semantic.cardBorder.copy(alpha = 0.7f)
+        },
+        animationSpec = tween(160),
+        label = "rail_item_border_${department.id}",
+    )
 
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = containerColor,
         border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
@@ -335,13 +352,23 @@ fun DepartmentCompactStrip(
             val waitingCount = EtaCalculator.orderedWaitingForDepartment(tokens, dept.id).size
             val called = EtaCalculator.currentlyCalledForDepartment(tokens, dept.id)
             val isSelected = dept.id == selectedDepartmentId
+            val stripBg by animateColorAsState(
+                targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                animationSpec = tween(160),
+                label = "compact_strip_bg_${dept.id}",
+            )
+            val stripBorder by animateColorAsState(
+                targetValue = if (isSelected) MaterialTheme.colorScheme.primary else semantic.cardBorder,
+                animationSpec = tween(160),
+                label = "compact_strip_border_${dept.id}",
+            )
             Surface(
-                modifier = Modifier.clickable { onSelectDepartment(dept.id) },
+                onClick = { onSelectDepartment(dept.id) },
                 shape = RoundedCornerShape(10.dp),
-                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                color = stripBg,
                 border = BorderStroke(
                     width = if (isSelected) 2.dp else 1.dp,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary else semantic.cardBorder,
+                    color = stripBorder,
                 ),
             ) {
                 Row(
@@ -476,40 +503,13 @@ fun WorkspaceHeader(
                     actionButtons()
                 }
 
-                // Staff-only Theme Picker (wraps cleanly on mobile)
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = "${strings.staffThemeLabel}:",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = semantic.subtleText,
-                        modifier = Modifier.align(Alignment.CenterVertically),
-                    )
-                    BoardThemeMode.entries.forEach { mode ->
-                        val selected = themeMode == mode
-                        Surface(
-                            modifier = Modifier.clickable { onSelectTheme(mode) },
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (selected) MaterialTheme.colorScheme.primary else semantic.cardBorder,
-                            ),
-                        ) {
-                            Text(
-                                text = strings.themeLabel(mode),
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp),
-                                fontSize = 11.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                }
+                // Staff-only Theme Dropdown Selector
+                ThemeDropdownSelector(
+                    selectedTheme = themeMode,
+                    onSelectTheme = onSelectTheme,
+                    label = strings.staffThemeLabel,
+                    compact = true,
+                )
             }
         }
     }
@@ -531,8 +531,16 @@ fun NowServingCard(
     val semantic = QueueCareTheme.semanticColors
     val strings = LocalAppStrings.current
     val isServing = calledToken != null
-    val cardBorder = if (isServing) semantic.called.border else semantic.cardBorder
-    val cardBg = if (isServing) semantic.called.container.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surface
+    val cardBorder by animateColorAsState(
+        targetValue = if (isServing) semantic.called.border else semantic.cardBorder,
+        animationSpec = tween(200),
+        label = "staff_now_serving_border",
+    )
+    val cardBg by animateColorAsState(
+        targetValue = if (isServing) semantic.called.container.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surface,
+        animationSpec = tween(200),
+        label = "staff_now_serving_bg",
+    )
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -545,6 +553,7 @@ fun NowServingCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .animateContentSize(animationSpec = tween(200))
                     .padding(if (isCompactCard) 14.dp else 18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -602,101 +611,111 @@ fun NowServingCard(
                     }
                 }
 
-                if (calledToken != null) {
-                    val calledAt = calledToken.calledAtEpochMs ?: calledToken.createdAtEpochMs
-                    val elapsedFormatted = TimeFormatters.formatElapsedMinSec(calledAt, nowEpochMs)
-                    val elapsedMinutes = ((nowEpochMs - calledAt).coerceAtLeast(0L) / 60_000L).toInt()
-                    val isOvertime = elapsedMinutes >= department.avgConsultMinutes
+                AnimatedContent(
+                    targetState = calledToken?.id,
+                    transitionSpec = {
+                        (fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 8 }) togetherWith
+                            fadeOut(tween(130))
+                    },
+                    label = "staff_called_token_transition",
+                ) { activeTokenId ->
+                    val displayToken = if (activeTokenId == calledToken?.id) calledToken else null
+                    if (displayToken != null) {
+                        val calledAt = displayToken.calledAtEpochMs ?: displayToken.createdAtEpochMs
+                        val elapsedFormatted = TimeFormatters.formatElapsedMinSec(calledAt, nowEpochMs)
+                        val elapsedMinutes = ((nowEpochMs - calledAt).coerceAtLeast(0L) / 60_000L).toInt()
+                        val isOvertime = elapsedMinutes >= department.avgConsultMinutes
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            TokenCodeText(
-                                code = calledToken.code,
-                                fontSize = if (isCompactCard) 34.sp else 46.sp,
-                                color = semantic.called.content,
-                            )
-                            Text(
-                                text = calledToken.patientLabel.ifBlank { strings.walkInPatient },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(10.dp))
-
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isOvertime) semantic.skipped.container else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isOvertime) semantic.skipped.border else semantic.cardBorder,
-                            ),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(
-                                modifier = Modifier.padding(
-                                    horizontal = if (isCompactCard) 12.dp else 16.dp,
-                                    vertical = if (isCompactCard) 8.dp else 10.dp,
-                                ),
-                                horizontalAlignment = Alignment.End,
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                Text(
-                                    text = strings.staffConsultElapsed,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isOvertime) semantic.skipped.content else semantic.subtleText,
+                                TokenCodeText(
+                                    code = displayToken.code,
+                                    fontSize = if (isCompactCard) 34.sp else 46.sp,
+                                    color = semantic.called.content,
                                 )
                                 Text(
-                                    text = elapsedFormatted,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = if (isCompactCard) 21.sp else 26.sp,
-                                    color = if (isOvertime) semantic.skipped.content else MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = strings.staffTargetMin(department.avgConsultMinutes),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isOvertime) semantic.skipped.content else semantic.subtleText,
+                                    text = displayToken.patientLabel.ifBlank { strings.walkInPatient },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                        }
-                    }
-                } else {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                text = strings.staffNoTokenCalled(strings.counterLabel(department.counterName)),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = if (nextWaitingToken != null) {
-                                    strings.staffPressNHint(
-                                        nextWaitingToken.code,
-                                        nextWaitingToken.patientLabel.ifBlank { strings.walkInPatient },
+
+                            Spacer(modifier = Modifier.width(10.dp))
+
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isOvertime) semantic.skipped.container else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isOvertime) semantic.skipped.border else semantic.cardBorder,
+                                ),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(
+                                        horizontal = if (isCompactCard) 12.dp else 16.dp,
+                                        vertical = if (isCompactCard) 8.dp else 10.dp,
+                                    ),
+                                    horizontalAlignment = Alignment.End,
+                                ) {
+                                    Text(
+                                        text = strings.staffConsultElapsed,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isOvertime) semantic.skipped.content else semantic.subtleText,
                                     )
-                                } else {
-                                    strings.staffWaitingEmptyHint(strings.departmentName(department))
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = semantic.subtleText,
-                            )
+                                    Text(
+                                        text = elapsedFormatted,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = if (isCompactCard) 21.sp else 26.sp,
+                                        color = if (isOvertime) semantic.skipped.content else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = strings.staffTargetMin(department.avgConsultMinutes),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isOvertime) semantic.skipped.content else semantic.subtleText,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = strings.staffNoTokenCalled(strings.counterLabel(department.counterName)),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = if (nextWaitingToken != null) {
+                                        strings.staffPressNHint(
+                                            nextWaitingToken.code,
+                                            nextWaitingToken.patientLabel.ifBlank { strings.walkInPatient },
+                                        )
+                                    } else {
+                                        strings.staffWaitingEmptyHint(strings.departmentName(department))
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = semantic.subtleText,
+                                )
+                            }
                         }
                     }
                 }
@@ -886,6 +905,7 @@ fun WaitingQueuePanel(
                             token = token,
                             nowEpochMs = nowEpochMs,
                             onRequestSkip = { onRequestSkipToken(token) },
+                            modifier = Modifier.animateItem(),
                         )
                     }
                 }
@@ -899,6 +919,7 @@ private fun WaitingTokenRow(
     token: Token,
     nowEpochMs: Long,
     onRequestSkip: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val semantic = QueueCareTheme.semanticColors
     val strings = LocalAppStrings.current
@@ -907,7 +928,7 @@ private fun WaitingTokenRow(
     val isEmergency = token.priority == Priority.EMERGENCY
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = if (isEmergency) priorityColors.container.copy(alpha = 0.25f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
         border = BorderStroke(
@@ -1101,55 +1122,68 @@ fun SkippedAndDonePanel(
 
             HorizontalDivider(color = semantic.cardBorder.copy(alpha = 0.6f))
 
-            when (selectedTab) {
-                SecondaryQueueTab.SKIPPED -> {
-                    if (skippedTokens.isEmpty()) {
-                        Box(
-                            modifier = Modifier.fillMaxSize().padding(24.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = strings.staffNoSkipped,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = semantic.subtleText,
-                            )
-                        }
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items(skippedTokens, key = { it.id }) { token ->
-                                SkippedTokenRow(
-                                    token = token,
-                                    onRequeue = { onRequeueToken(token.id) },
-                                    onRecall = { onRecallToken(token.id) },
+            AnimatedContent(
+                targetState = selectedTab,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                transitionSpec = {
+                    fadeIn(tween(160)) togetherWith fadeOut(tween(120))
+                },
+                label = "secondary_queue_tab",
+            ) { tab ->
+                when (tab) {
+                    SecondaryQueueTab.SKIPPED -> {
+                        if (skippedTokens.isEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxSize().padding(24.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = strings.staffNoSkipped,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = semantic.subtleText,
                                 )
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(skippedTokens, key = { it.id }) { token ->
+                                    SkippedTokenRow(
+                                        token = token,
+                                        onRequeue = { onRequeueToken(token.id) },
+                                        onRecall = { onRecallToken(token.id) },
+                                        modifier = Modifier.animateItem(),
+                                    )
+                                }
                             }
                         }
                     }
-                }
-                SecondaryQueueTab.DONE -> {
-                    if (doneTokens.isEmpty()) {
-                        Box(
-                            modifier = Modifier.fillMaxSize().padding(24.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = strings.staffNoCompleted,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = semantic.subtleText,
-                            )
-                        }
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items(doneTokens, key = { it.id }) { token ->
-                                DoneTokenRow(token = token)
+                    SecondaryQueueTab.DONE -> {
+                        if (doneTokens.isEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxSize().padding(24.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = strings.staffNoCompleted,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = semantic.subtleText,
+                                )
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(doneTokens, key = { it.id }) { token ->
+                                    DoneTokenRow(
+                                        token = token,
+                                        modifier = Modifier.animateItem(),
+                                    )
+                                }
                             }
                         }
                     }
@@ -1168,15 +1202,25 @@ private fun SecondaryTabButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) accentContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        animationSpec = tween(160),
+        label = "sec_tab_bg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) accentColor.copy(alpha = 0.6f) else QueueCareTheme.semanticColors.cardBorder.copy(alpha = 0.5f),
+        animationSpec = tween(160),
+        label = "sec_tab_border",
+    )
     Surface(
         modifier = modifier
             .height(38.dp)
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(9.dp),
-        color = if (selected) accentContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        color = bgColor,
         border = BorderStroke(
             width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) accentColor.copy(alpha = 0.6f) else QueueCareTheme.semanticColors.cardBorder.copy(alpha = 0.5f),
+            color = borderColor,
         ),
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -1195,11 +1239,12 @@ private fun SkippedTokenRow(
     token: Token,
     onRequeue: () -> Unit,
     onRecall: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val semantic = QueueCareTheme.semanticColors
     val strings = LocalAppStrings.current
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = semantic.skipped.container.copy(alpha = 0.25f),
         border = BorderStroke(1.dp, semantic.skipped.border.copy(alpha = 0.7f)),
@@ -1254,7 +1299,10 @@ private fun SkippedTokenRow(
 }
 
 @Composable
-private fun DoneTokenRow(token: Token) {
+private fun DoneTokenRow(
+    token: Token,
+    modifier: Modifier = Modifier,
+) {
     val semantic = QueueCareTheme.semanticColors
     val strings = LocalAppStrings.current
     val consultDurationLabel = if (token.calledAtEpochMs != null && token.completedAtEpochMs != null) {
@@ -1264,7 +1312,7 @@ private fun DoneTokenRow(token: Token) {
     }
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = semantic.done.container.copy(alpha = 0.55f),
         border = BorderStroke(1.dp, semantic.done.border),

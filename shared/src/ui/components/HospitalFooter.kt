@@ -1,7 +1,6 @@
 package com.team0.queuecare.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -87,7 +86,7 @@ fun HospitalFooter(
                 Spacer(modifier = Modifier.weight(1f, fill = false))
 
                 Surface(
-                    modifier = Modifier.clickable { showAboutDialog = true },
+                    onClick = { showAboutDialog = true },
                     shape = RoundedCornerShape(999.dp),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
@@ -126,7 +125,7 @@ private fun FooterContactPill(
 ) {
     val semantic = QueueCareTheme.semanticColors
     Surface(
-        modifier = Modifier.clickable(onClick = onClick),
+        onClick = onClick,
         shape = RoundedCornerShape(999.dp),
         color = if (isEmergency) semantic.emergency.container else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
         border = BorderStroke(

@@ -1,7 +1,8 @@
 package com.team0.queuecare.ui.staff
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -37,6 +37,7 @@ import com.team0.queuecare.domain.Department
 import com.team0.queuecare.domain.Priority
 import com.team0.queuecare.i18n.LocalAppStrings
 import com.team0.queuecare.theme.QueueCareTheme
+import com.team0.queuecare.ui.components.QueueFilterChip
 
 @Composable
 fun QuickIssueTokenDialog(
@@ -93,12 +94,10 @@ fun QuickIssueTokenDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             activeDepts.forEach { dept ->
-                                FilterChip(
+                                QueueFilterChip(
                                     selected = selectedDeptId == dept.id,
                                     onClick = { selectedDeptId = dept.id },
-                                    label = {
-                                        Text("${dept.codePrefix} · ${strings.departmentName(dept)}")
-                                    },
+                                    label = "${dept.codePrefix} · ${strings.departmentName(dept)}",
                                 )
                             }
                         }
@@ -117,15 +116,24 @@ fun QuickIssueTokenDialog(
                             listOf(Priority.NORMAL, Priority.ELDERLY, Priority.EMERGENCY).forEach { priority ->
                                 val colors = QueueCareTheme.semanticColors.forPriority(priority)
                                 val isSelected = selectedPriority == priority
+                                val cardBg by animateColorAsState(
+                                    targetValue = if (isSelected) colors.container else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    animationSpec = tween(150),
+                                    label = "dialog_priority_bg_${priority.name}",
+                                )
+                                val cardBorder by animateColorAsState(
+                                    targetValue = if (isSelected) colors.border else MaterialTheme.colorScheme.outline,
+                                    animationSpec = tween(150),
+                                    label = "dialog_priority_border_${priority.name}",
+                                )
                                 Surface(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable { selectedPriority = priority },
+                                    onClick = { selectedPriority = priority },
+                                    modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(10.dp),
-                                    color = if (isSelected) colors.container else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    color = cardBg,
                                     border = BorderStroke(
                                         width = if (isSelected) 2.dp else 1.dp,
-                                        color = if (isSelected) colors.border else MaterialTheme.colorScheme.outline,
+                                        color = cardBorder,
                                     ),
                                 ) {
                                     Column(

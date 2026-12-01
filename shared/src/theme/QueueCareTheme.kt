@@ -1,6 +1,8 @@
 package com.team0.queuecare.theme
 
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -40,7 +42,14 @@ private val CalmMedicalColorScheme = lightColorScheme(
     onSurface = Color(0xFF0F172A),
     surfaceVariant = Color(0xFFE6F0F7),
     onSurfaceVariant = Color(0xFF334155),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF7FBFE),
+    surfaceContainer = Color(0xFFF0F6FB),
+    surfaceContainerHigh = Color(0xFFE7F0F7),
+    surfaceContainerHighest = Color(0xFFDCE8F2),
+    surfaceTint = Color(0xFF0B6E99),
     outline = Color(0xFFCBD5E1),
+    outlineVariant = Color(0xFFE2E8F0),
     error = Color(0xFFDC2626),
     onError = Color(0xFFFFFFFF),
 )
@@ -60,7 +69,14 @@ private val HighContrastColorScheme = lightColorScheme(
     onSurface = Color(0xFF000000),
     surfaceVariant = Color(0xFFF1F5F9),
     onSurfaceVariant = Color(0xFF0F172A),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF8FAFC),
+    surfaceContainer = Color(0xFFF1F5F9),
+    surfaceContainerHigh = Color(0xFFE2E8F0),
+    surfaceContainerHighest = Color(0xFFCBD5E1),
+    surfaceTint = Color(0xFF0047AB),
     outline = Color(0xFF0F172A),
+    outlineVariant = Color(0xFF94A3B8),
     error = Color(0xFFB91C1C),
     onError = Color(0xFFFFFFFF),
 )
@@ -82,7 +98,14 @@ private val DarkBoardColorScheme = darkColorScheme(
     onSurface = Color(0xFFF8FAFC),
     surfaceVariant = Color(0xFF1A2942),
     onSurfaceVariant = Color(0xFFCBD5E1),
+    surfaceContainerLowest = Color(0xFF09111E),
+    surfaceContainerLow = Color(0xFF0F192B),
+    surfaceContainer = Color(0xFF142238),
+    surfaceContainerHigh = Color(0xFF1B2B46),
+    surfaceContainerHighest = Color(0xFF233654),
+    surfaceTint = Color(0xFF38BDF8),
     outline = Color(0xFF334155),
+    outlineVariant = Color(0xFF24344D),
     error = Color(0xFFF87171),
     onError = Color(0xFF450A0A),
 )
@@ -174,8 +197,14 @@ fun QueueCareTheme(
         BoardThemeMode.DARK_BOARD -> DarkBoardSemanticColors
     }
     val typography = rememberAppTypography(language)
+    val rippleConfig = remember(colorScheme) {
+        RippleConfiguration(color = colorScheme.primary)
+    }
 
-    CompositionLocalProvider(LocalQueueSemanticColors provides semantic) {
+    CompositionLocalProvider(
+        LocalQueueSemanticColors provides semantic,
+        LocalRippleConfiguration provides rippleConfig,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = typography,
